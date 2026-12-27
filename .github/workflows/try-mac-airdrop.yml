@@ -4,17 +4,6 @@ on:
     paths: [".github/workflows/try-mac-airdrop.yml"]
   workflow_dispatch:
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build -p beam-engine
-      - run: |
-          sed -i 's/ip netns exec beam-$n "$ENGINE"/RUST_LOG=debug,zbus=error ip netns exec beam-$n "$ENGINE"/' tests/airdrop-over-network.sh
-          sed -i 's/^sleep 3 .*/sleep 3; ip -n beam-a a; (ip netns exec beam-a tcpdump -n -i eth-a > a.tcp 2>\&1 \& )/; s/^  cat a.log b.log/  head -40 a.tcp; cat a\/log b\/log/' tests/airdrop-over-network.sh
-          sudo ./tests/airdrop-over-network.sh target/debug/beam-engine
   try:
     runs-on: macos-latest
     steps:
@@ -22,16 +11,20 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p beam-engine
-      - run: |
+      - env: { FLAGS: "137" }
+        run: |
           set -x
           mkdir -p out d c
           sw_vers; ifconfig | grep -E '^[a-z]|inet6 fe80'
           echo '{"device_name":"Linux Desk"}' > c/config.json
-          BEAM_AIRDROP_ON_MAC=1 BEAM_CONFIG_DIR=$PWD/c BEAM_DOWNLOADS=$PWD/d RUST_LOG=debug ./target/debug/beam-engine --headless > out/engine.log 2>&1 &
+          BEAM_AIRDROP_ON_MAC=1 BEAM_CONFIG_DIR=$PWD/c BEAM_DOWNLOADS=$PWD/d RUST_LOG=trace ./target/debug/beam-engine --headless > out/engine.log 2>&1 &
           sleep 3
-          (dns-sd -B _airdrop._tcp > out/browse.txt 2>&1 & P=$!; sleep 5; kill $P)
-          (dns-sd -B _beam3._tcp > out/beam.txt 2>&1 & P=$!; sleep 4; kill $P)
-          cat out/browse.txt out/beam.txt
+          LL=$(ifconfig en0 | sed -n 's/.*inet6 \(fe80[^%]*\)%.*/\1/p' | head -1); echo "$LL"
+          (dns-sd -P 0123456789ab _airdrop._tcp local 8771 linuxdesk.local "$LL" flags=$FLAGS > out/reg.txt 2>&1 &)
+          sleep 1
+          (dns-sd -B _airdrop._tcp > out/browse.txt 2>&1 & P=$!; sleep 3; kill $P)
+          (dns-sd -L 0123456789ab _airdrop._tcp > out/look.txt 2>&1 & P=$!; sleep 2; kill $P)
+          cat out/browse.txt out/look.txt out/reg.txt
           defaults write com.apple.NetworkBrowser BrowseAllInterfaces -bool true
           defaults write com.apple.sharingd DiscoverableMode -string Everyone
           killall sharingd Finder || true
@@ -59,6 +52,7 @@ jobs:
           cat out/s.txt
           grep -c airdrop out/tcp.txt || true
           grep 8771 out/tcp.txt | head -20 || true
+          ifconfig awdl0 || true; networksetup -listallhardwareports; grep -v rustls out/engine.log | tail -40
           system_profiler SPAirPortDataType SPBluetoothDataType | head -30
       - uses: actions/upload-artifact@v4
         if: always()

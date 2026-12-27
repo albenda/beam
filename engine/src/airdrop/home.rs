@@ -22,7 +22,7 @@ pub async fn run(state: SharedState, mut shutdown: watch::Receiver<bool>) {
     let mut running: Vec<Running> = Vec::new();
     loop {
         let now: Vec<Interface> =
-            Interface::all().into_iter().filter(|i| !net::is_virtual(&i.name)).collect();
+            Interface::all().into_iter().filter(|i| !net::is_virtual(&i.name) && !i.name.starts_with("lo")).collect();
         running.retain(|r| {
             let stays = now.contains(&r.iface);
             if !stays {

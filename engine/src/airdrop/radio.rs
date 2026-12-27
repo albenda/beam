@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddrV6;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -12,11 +13,17 @@ use owly_airdrop::driver::sender::Sender;
 use owly_airdrop::proto::mdns::{self, RECEIVER_FLAGS, SUPPORTS_DVZIP};
 use owly_airdrop::proto::sender as tx_proto;
 use owly_awdl::MacAddr;
-use owly_radio::radio::Announce;
+use owly_radio::quirks::Mode;
+use owly_radio::radio::{Announce, Capabilities};
+use owly_radio::rundir::{RUN_DIR, RunDir};
 use owlyd::api::{self, LinkInfo, RadioProxy};
+use tokio::sync::watch;
 
 use super::{AIRDROP_PORT, Interface, bluez, browse, run_receiver_manager, service_id, upsert_airdrop_peer};
 use crate::state::{SharedState, now_ms};
+
+/// The system starts the radio's service by this file, the first time it is needed.
+const SERVICE_FILE: &str = "/usr/share/dbus-1/system-services/io.github.t4t5.Owly.service";
 
 fn burst(announce: Option<Announce>) -> Option<mdns::Burst> {
     let a = announce?;
@@ -27,29 +34,34 @@ fn burst(announce: Option<Announce>) -> Option<mdns::Burst> {
     })
 }
 
-fn detect_wifi_info() -> (String, String) {
-    let out = std::process::Command::new("iw")
-        .arg("dev")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-        .unwrap_or_default();
-    let mut ssid = String::new();
-    let mut channel = String::new();
-    for line in out.lines() {
-        let t = line.trim();
-        if let Some(rest) = t.strip_prefix("ssid ") {
-            ssid = rest.trim().to_string();
-        } else if let Some(rest) = t.strip_prefix("channel ") {
-            channel = rest
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_string();
-        }
+/// The channel that Wi-Fi is on now, or nothing.
+fn wifi_channel() -> String {
+    let out = std::process::Command::new("iw").arg("dev").output();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix("channel ")?.split_whitespace().next())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// What stands in the way of the radio on this computer: a state for `RadioStatus` and the
+/// radio's own words.
+fn obstacle(caps: &Capabilities) -> Option<(&'static str, String)> {
+    let first = caps.missing.first();
+    let say = first.map(|m| m.say.clone()).unwrap_or_default();
+    if !caps.hardware || first.is_some_and(|m| m.id == "hardware") {
+        return Some(("unsupported", say));
     }
-    (ssid, channel)
+    if !Path::new(SERVICE_FILE).exists() {
+        return Some(("not_installed", String::new()));
+    }
+    first?;
+    let state = match caps.mode {
+        Some(Mode::Shared) if wifi_channel().is_empty() => "no_wifi",
+        Some(Mode::Shared) => "wrong_channel",
+        _ => "trouble",
+    };
+    Some((state, say))
 }
 
 /// Keeps the AirDrop radio on for as long as Beam runs, and says in `state.radio` how it is.
@@ -60,60 +72,62 @@ pub struct Radio {
 }
 
 impl Radio {
-    pub async fn keep_on(&self, mut shutdown: tokio::sync::watch::Receiver<bool>) {
-        loop {
-            if *shutdown.borrow() {
-                return;
-            }
-            let (ssid, channel) = detect_wifi_info();
-            {
+    pub async fn keep_on(&self, mut shutdown: watch::Receiver<bool>) {
+        let mut reload = self.state.reload.subscribe();
+        while !*shutdown.borrow() {
+            reload.mark_unchanged();
+            let probe = || owly_radio::probe::from_config(RunDir::new(RUN_DIR));
+            let caps = tokio::task::spawn_blocking(probe).await.unwrap_or_else(|_| Capabilities::none());
+            let wanted = {
                 let mut s = self.state.lock();
-                s.radio.wifi_ssid = ssid.clone();
-                s.radio.wifi_channel = channel.clone();
-                if !channel.is_empty() && !matches!(channel.as_str(), "6" | "44" | "149") {
-                    s.radio.state = "channel_warning".into();
-                    s.radio.detail = format!(
-                        "Wi-Fi is on channel {channel}; AirDrop needs 6, 44 or 149"
-                    );
-                } else {
-                    s.radio.state = "starting".into();
-                    s.radio.detail = "Starting the AirDrop radio…".into();
+                s.radio.takes_wifi = matches!(caps.mode, Some(Mode::Exclusive | Mode::ActiveMonitor));
+                s.radio.wifi_channel = wifi_channel();
+                s.airdrop_wanted()
+            };
+            let wait = match obstacle(&caps) {
+                Some((state, detail)) => {
+                    self.show(state, detail);
+                    15
                 }
-            }
-            self.state.broadcast_state();
-
-            match self.run_session(&mut shutdown).await {
-                Ok(()) => return,
-                Err(err) => {
+                None if !wanted => {
+                    self.show("off", String::new());
+                    60
+                }
+                None => {
+                    self.show("starting", String::new());
+                    let ended = self.run_session(&mut shutdown, &mut reload).await;
                     self.index.store(0, Ordering::Relaxed);
-                    let (ssid, channel) = detect_wifi_info();
-                    {
-                        let mut s = self.state.lock();
-                        s.radio.wifi_ssid = ssid;
-                        s.radio.wifi_channel = channel.clone();
-                        if !channel.is_empty() && !matches!(channel.as_str(), "6" | "44" | "149") {
-                            s.radio.state = "channel_warning".into();
-                            s.radio.detail = format!(
-                                "Wi-Fi is on channel {channel}; AirDrop needs 6, 44 or 149"
-                            );
-                        } else {
-                            s.radio.state = "offline".into();
-                            s.radio.detail = format!("AirDrop is waiting for the radio ({err})");
-                        }
+                    match ended {
+                        Ok(()) => continue,
+                        Err(e) => self.show("trouble", e),
                     }
-                    self.state.broadcast_state();
-                    tokio::select! {
-                        _ = tokio::time::sleep(Duration::from_secs(4)) => {}
-                        _ = shutdown.changed() => return,
-                    }
+                    4
                 }
+            };
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(wait)) => {}
+                _ = reload.changed() => {}
+                _ = shutdown.changed() => {}
             }
         }
     }
 
+    fn show(&self, state: &'static str, detail: String) {
+        {
+            let mut s = self.state.lock();
+            s.radio.state = state;
+            s.radio.detail = detail;
+            s.radio.scanning_ble = false;
+        }
+        self.state.broadcast_state();
+    }
+
+    /// Runs the radio until Beam closes or the person switches it off. An error means that
+    /// it stopped by itself.
     async fn run_session(
         &self,
-        shutdown: &mut tokio::sync::watch::Receiver<bool>,
+        shutdown: &mut watch::Receiver<bool>,
+        reload: &mut watch::Receiver<u64>,
     ) -> Result<(), String> {
         let conn = api::connect(None)
             .await
@@ -152,19 +166,10 @@ impl Radio {
         let iface = iface_opt.ok_or_else(|| "awdl0 got no IPv6 address".to_string())?;
         self.index.store(iface.index, Ordering::Relaxed);
 
-        let (ssid, channel) = detect_wifi_info();
-        {
-            let mut s = self.state.lock();
-            s.radio.state = "ready".into();
-            s.radio.interface = iface.name.clone();
-            s.radio.wifi_ssid = ssid;
-            s.radio.wifi_channel = channel;
-            s.radio.detail = "AirDrop is on".into();
-        }
-        self.state.broadcast_state();
+        self.show("ready", String::new());
 
         // Spawn continuous receiver + continuous discovery radar on this awdl0 session
-        let (session_stop_tx, session_stop_rx) = tokio::sync::watch::channel(false);
+        let (session_stop_tx, session_stop_rx) = watch::channel(false);
         let rx_task = tokio::spawn(run_receiver_manager(
             self.state.clone(),
             iface.clone(),
@@ -185,6 +190,11 @@ impl Radio {
             tokio::select! {
                 _ = shutdown.changed() => {
                     if *shutdown.borrow() {
+                        break Ok(());
+                    }
+                }
+                _ = reload.changed() => {
+                    if !self.state.lock().airdrop_wanted() {
                         break Ok(());
                     }
                 }
@@ -216,7 +226,7 @@ async fn run_radar_discovery(
     state: SharedState,
     iface: Interface,
     radio: RadioProxy<'static>,
-    mut stop: tokio::sync::watch::Receiver<bool>,
+    mut stop: watch::Receiver<bool>,
 ) {
     let my_name = { state.lock().device_name.clone() };
     let Ok(sender) = Sender::new(tx_proto::Config::new(my_name, service_id(&state))) else {

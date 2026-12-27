@@ -55,6 +55,8 @@ enum UiAction {
         theme: Option<String>,
         #[serde(default)]
         language: Option<String>,
+        #[serde(default)]
+        airdrop: Option<bool>,
     },
     ToggleTrust {
         key: String,
@@ -613,8 +615,12 @@ async fn handle_action(
             auto_accept,
             theme,
             language,
+            airdrop: airdrop_on,
         } => {
             state.change_settings(name.as_deref(), mode, auto_accept, theme, language);
+            if let Some(on) = airdrop_on {
+                airdrop.switch(on).await?;
+            }
             Ok("ok".into())
         }
         UiAction::ToggleTrust { key, name, trusted } => {

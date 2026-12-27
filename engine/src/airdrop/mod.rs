@@ -7,6 +7,8 @@
 #[cfg(target_os = "linux")]
 mod bluez;
 mod home;
+#[cfg(target_os = "macos")]
+pub mod mac;
 #[cfg(target_os = "linux")]
 mod radio;
 
@@ -105,17 +107,20 @@ impl AirDropHandle {
             let radio = radio::Radio { state, index: handle.radio_index.clone() };
             tokio::spawn(async move { radio.keep_on(shutdown).await });
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
         {
-            {
-                let mut s = state.lock();
-                s.radio.state = "lan_ready".into();
-                s.radio.interface = "lan".into();
-                s.radio.detail = "Ready on the local network".into();
-            }
-            state.broadcast_state();
+            state.lock().airdrop = Some(mac::shows_network());
         }
         handle
+    }
+
+    /// Linux: the radio on or off. Mac: whether its own AirDrop also shows computers on the
+    /// network, which is how it finds Beam on Linux and Windows.
+    pub async fn switch(&self, on: bool) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
+        mac::show_network(on).await.map_err(|e| e.to_string())?;
+        self.state.switch_airdrop(on);
+        Ok(())
     }
 
     pub async fn send_to_peer(

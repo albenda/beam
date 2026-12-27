@@ -43,6 +43,8 @@ pub struct SavedConfig {
     pub theme: Option<String>,
     #[serde(default)]
     pub language: Option<String>,
+    #[serde(default)]
+    pub airdrop: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -160,27 +162,18 @@ pub struct StagedFile {
     pub path: PathBuf,
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// The radio that talks to Apple's AirDrop without a network, which exists on Linux only.
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct RadioStatus {
-    pub state: String, // "ready" | "starting" | "channel_warning" | "offline"
+    /// `none` (not on this system), `off`, `starting`, `ready`, `unsupported` (this Wi-Fi
+    /// card can't), `not_installed`, `no_wifi`, `wrong_channel` or `trouble`.
+    pub state: &'static str,
+    /// What the radio itself says about it, in English.
     pub detail: String,
-    pub interface: String,
-    pub wifi_ssid: String,
+    /// While the radio is on, this card can't also be connected to Wi-Fi.
+    pub takes_wifi: bool,
     pub wifi_channel: String,
     pub scanning_ble: bool,
-}
-
-impl Default for RadioStatus {
-    fn default() -> Self {
-        Self {
-            state: "starting".into(),
-            detail: "Starting AirDrop radio…".into(),
-            interface: "awdl0".into(),
-            wifi_ssid: String::new(),
-            wifi_channel: String::new(),
-            scanning_ble: false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -211,9 +204,14 @@ pub struct MeView {
     pub turbo_port: u16,
     /// Where other computers and phones reach us, or 0 while we aren't listening.
     pub lan_port: u16,
+    /// Linux: the AirDrop radio is switched on. Mac: its own AirDrop shows computers with
+    /// Beam. `None` where there is nothing to switch.
+    pub airdrop: Option<bool>,
 }
 
 pub struct InnerState {
+    /// What the person chose for `MeView::airdrop`, or on a Mac what the system has.
+    pub airdrop: Option<bool>,
     pub my_id: String,
     pub device_name: String,
     pub mode: DiscoverMode,
@@ -239,6 +237,21 @@ pub struct InnerState {
     pub transfers: Vec<TransferView>,
     pub history: Vec<HistoryEntry>,
     pub staged: Vec<StagedFile>,
+}
+
+impl InnerState {
+    fn airdrop_switch(&self) -> Option<bool> {
+        match self.radio.state {
+            "none" | "unsupported" | "not_installed" if !cfg!(target_os = "macos") => None,
+            // Cutting the Wi-Fi is for the person to choose.
+            _ if cfg!(target_os = "linux") => Some(self.airdrop_wanted()),
+            _ => self.airdrop,
+        }
+    }
+
+    pub fn airdrop_wanted(&self) -> bool {
+        self.airdrop.unwrap_or(!self.radio.takes_wifi)
+    }
 }
 
 impl InnerState {
@@ -523,7 +536,7 @@ impl SharedState {
             .unwrap_or_else(computer_name);
         let mode = cfg.mode.unwrap_or(DiscoverMode::Everyone);
         let auto_accept = cfg.auto_accept.unwrap_or(AutoAcceptMode::Trusted);
-        let theme = cfg.theme.unwrap_or_else(|| "light".into());
+        let theme = cfg.theme.unwrap_or_else(|| "system".into());
         // Default language is English ("en") for open-source users; local config overrides (e.g. "he")
         let language = cfg
             .language
@@ -564,7 +577,8 @@ impl SharedState {
                 ui_token: random_hex(32),
                 turbo_used: Instant::now(),
                 cancels: HashMap::new(),
-                radio: RadioStatus::default(),
+                radio: RadioStatus { state: "none", ..RadioStatus::default() },
+                airdrop: cfg.airdrop,
                 peers: HashMap::new(),
                 found: HashMap::new(),
                 incoming: HashMap::new(),
@@ -588,8 +602,6 @@ impl SharedState {
         s.device_name = "Beam Studio".into();
         s.lan_ip = "192.168.1.42".into();
         s.turbo_token = "beam2026qr".into();
-        s.radio.state = "lan_ready".into();
-        s.radio.scanning_ble = false;
 
         let demo_peers = [
             ("demo-mbp", "MacBook Pro", "Beam", "macbook", "lan", true),
@@ -657,6 +669,7 @@ impl SharedState {
                 auto_accept: Some(s.auto_accept),
                 theme: Some(s.theme.clone()),
                 language: Some(s.language.clone()),
+                airdrop: s.airdrop,
             }
         };
         if let Ok(json) = serde_json::to_string_pretty(&cfg) {
@@ -725,6 +738,7 @@ impl SharedState {
                 turbo_url,
                 turbo_port: s.turbo_port,
                 lan_port: s.lan_port,
+                airdrop: s.airdrop_switch(),
             },
             radio: s.radio.clone(),
             peers,
@@ -846,6 +860,13 @@ impl SharedState {
         if announce {
             self.reload.send_modify(|n| *n += 1);
         }
+        self.broadcast_state();
+    }
+
+    pub fn switch_airdrop(&self, on: bool) {
+        self.lock().airdrop = Some(on);
+        self.save_config();
+        self.reload.send_modify(|n| *n += 1);
         self.broadcast_state();
     }
 
