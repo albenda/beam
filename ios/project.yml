@@ -1,0 +1,101 @@
+# The Xcode project is made from this file: brew install xcodegen && cd ios && xcodegen
+name: Beam
+options:
+  bundleIdPrefix: io.github.albenda
+  deploymentTarget: { iOS: "17.0" }
+  developmentLanguage: en
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "3.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SWIFT_INCLUDE_PATHS: $(SRCROOT)/../mobile/include
+    LIBRARY_SEARCH_PATHS: $(SRCROOT)/build/engine-$(PLATFORM_NAME)
+    OTHER_LDFLAGS: -lbeam_mobile
+    ENABLE_USER_SCRIPT_SANDBOXING: false
+    APP_GROUP: group.io.github.albenda.beam
+packages: {}
+targetTemplates:
+  engine:
+    preBuildScripts:
+      - name: Build the engine
+        script: ./build-engine.sh
+        basedOnDependencyAnalysis: false
+targets:
+  Beam:
+    type: application
+    platform: iOS
+    templates: [engine]
+    sources: [Beam, Core]
+    dependencies:
+      - target: BeamShare
+    info:
+      path: Beam/Info.plist
+      properties:
+        CFBundleDisplayName: Beam
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, he]
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: { UIColorName: Canvas }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: Beam finds your computers on this network and sends files straight to them.
+        NSBonjourServices: [_beam3._tcp]
+        NSPhotoLibraryAddUsageDescription: Beam saves the photos and videos you receive.
+        LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
+        AppGroup: $(APP_GROUP)
+        BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).transfer]
+    entitlements:
+      path: Beam/Beam.entitlements
+      properties: { com.apple.security.application-groups: [$(APP_GROUP)] }
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.albenda.beam
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  BeamShare:
+    type: app-extension
+    platform: iOS
+    templates: [engine]
+    sources: [Share, Core]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Beam
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, he]
+        AppGroup: $(APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsFileWithMaxCount: 200
+              NSExtensionActivationSupportsImageWithMaxCount: 200
+              NSExtensionActivationSupportsMovieWithMaxCount: 200
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+    entitlements:
+      path: Share/Share.entitlements
+      properties: { com.apple.security.application-groups: [$(APP_GROUP)] }
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.albenda.beam.share
+  BeamUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Beam
+    settings:
+      GENERATE_INFOPLIST_FILE: true
+      OTHER_LDFLAGS: ""
+schemes:
+  Beam:
+    build:
+      targets: { Beam: all, BeamUITests: [test] }
+    test:
+      debugEnabled: false
+      targets: [BeamUITests]

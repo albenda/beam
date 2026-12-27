@@ -1,0 +1,4 @@
+module BeamCore {
+    header "beam.h"
+    export *
+}

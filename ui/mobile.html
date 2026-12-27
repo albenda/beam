@@ -4,121 +4,39 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="theme-color" content="#F2F5FA" />
+<meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)" />
 <title>Beam</title>
 <link rel="icon" href="/assets/beam.svg" />
 <style>
-  :root {
-    --bg: #F2F5FA;
-    --card: rgba(255, 255, 255, 0.88);
-    --rim: rgba(15, 23, 42, 0.08);
-    --ink: #0F172A;
-    --sub: #64748B;
-    --blue: #007AFF;
-    --green: #28CD41;
-  }
+  :root { --bg: #F5F5F7; --card: #FFFFFF; --fill: rgba(0, 0, 0, 0.05); --ink: #1D1D1F; --sub: #6E6E75; --accent: #1A66E8; --good: #1F8A46; --bad: #C9342B; }
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0B0E14;
-      --card: rgba(26, 33, 47, 0.88);
-      --rim: rgba(255, 255, 255, 0.10);
-      --ink: #F8FAFC;
-      --sub: #94A3B8;
-      --blue: #0A84FF;
-      --green: #30D158;
-    }
+    :root { --bg: #161618; --card: #242427; --fill: rgba(255, 255, 255, 0.09); --ink: #F5F5F7; --sub: #A2A2A9; --accent: #3B82F6; --good: #4CC177; --bad: #FF6A60; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0;
-    min-height: 100dvh;
-    padding: calc(env(safe-area-inset-top, 16px) + 14px) 18px calc(env(safe-area-inset-bottom, 20px) + 20px);
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    background: var(--bg);
-    color: var(--ink);
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+    margin: 0; min-height: 100dvh;
+    padding: calc(env(safe-area-inset-top, 0px) + 16px) 20px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    font: 16px/1.45 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg); color: var(--ink);
+    display: flex; flex-direction: column; gap: 18px;
   }
+  button { font: inherit; }
   .top-row { display: flex; justify-content: flex-end; }
-  .lang-btn {
-    border: 1px solid var(--rim);
-    background: var(--card);
-    color: var(--ink);
-    border-radius: 999px;
-    padding: 5px 12px;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .hero {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 8px;
-    padding: 4px 0;
-  }
-  .hero img { width: 58px; height: 58px; border-radius: 14px; }
-  .hero h1 { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -0.02em; }
-  .hero p { margin: 0; font-size: 13.5px; color: var(--sub); }
-  .card {
-    background: var(--card);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
-    border: 1px solid var(--rim);
-    border-radius: 22px;
-    padding: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    box-shadow: 0 10px 28px -8px rgba(0,0,0,0.08);
-  }
-  .send-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    width: 100%;
-    height: 54px;
-    border-radius: 16px;
-    border: none;
-    background: var(--blue);
-    color: #FFF;
-    font-size: 16px;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: 0 8px 20px -4px rgba(0, 122, 255, 0.38);
-    transition: transform 130ms ease-out;
-  }
-  .send-btn:active { transform: scale(0.96); }
+  .lang-btn { border: 0; background: var(--fill); color: var(--ink); border-radius: 999px; min-width: 44px; height: 36px; padding: 0 14px; font-size: 14px; font-weight: 550; }
+  .hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 14px 0 8px; }
+  .hero img { width: 132px; height: 132px; object-fit: contain; margin-bottom: 8px; }
+  .hero h1 { margin: 0; font-size: 26px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.2; unicode-bidi: plaintext; }
+  .hero p { margin: 0; font-size: 15.5px; color: var(--sub); }
+  .card { background: var(--card); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .send-btn { width: 100%; height: 54px; border-radius: 999px; border: 0; background: var(--accent); color: #FFF; font-size: 17px; font-weight: 600; transition: transform 130ms ease-out; }
+  .send-btn:active, .file-row:active { transform: scale(0.98); }
   .prog-wrap { display: none; flex-direction: column; gap: 8px; }
-  .bar-bg { height: 8px; border-radius: 999px; background: rgba(128,128,128,0.16); overflow: hidden; }
-  .bar-fill { height: 100%; width: 0%; background: var(--blue); border-radius: 999px; transition: width 90ms linear; }
-  .meta { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--sub); font-variant-numeric: tabular-nums; }
-  .file-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 14px;
-    border-radius: 14px;
-    background: rgba(128,128,128,0.08);
-    text-decoration: none;
-    color: var(--ink);
-    font-size: 14px;
-    font-weight: 600;
-    gap: 10px;
-  }
-  .file-row:active { transform: scale(0.98); }
-  .dl-pill {
-    padding: 5px 12px;
-    border-radius: 999px;
-    background: var(--blue);
-    color: #FFF;
-    font-size: 12px;
-    font-weight: 700;
-    flex-shrink: 0;
-  }
+  .bar-bg { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+  .bar-fill { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width 90ms linear; }
+  .meta { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .file-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px; padding: 8px 14px; border-radius: 14px; background: var(--fill); text-decoration: none; color: var(--ink); font-size: 15px; font-weight: 550; }
+  .dl-pill { color: var(--accent); font-size: 15px; font-weight: 600; flex-shrink: 0; }
 </style>
 </head>
 <body>
@@ -126,14 +44,14 @@
     <button class="lang-btn" id="btnLang">עב / EN</button>
   </div>
   <div class="hero">
-    <img src="/assets/beam.svg" alt="Beam" />
+    <img src="/assets/beam.svg" alt="" style="width:76px;height:76px" />
     <h1 id="pcTitle">Beam</h1>
     <p id="subTitle"></p>
   </div>
 
   <div class="card">
     <input type="file" id="fileInput" multiple style="display:none" />
-    <button class="send-btn" id="btnPick">Choose Photos, Videos or Files</button>
+    <button class="send-btn" id="btnPick">Choose photos or files</button>
     <div class="prog-wrap" id="progWrap">
       <div id="curName" style="font-size:13.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
       <div class="bar-bg"><div class="bar-fill" id="barFill"></div></div>
@@ -151,7 +69,7 @@
   const STR = {
     en: {
       sub: 'Straight to the computer, over your own Wi-Fi',
-      pick: 'Choose Photos, Videos or Files',
+      pick: 'Choose photos or files',
       sending: 'Sending…',
       done: 'Saved to computer Downloads ✓',
       staged: 'Ready to download from computer:',
@@ -161,8 +79,8 @@
     },
     he: {
       sub: 'ישר למחשב, דרך ה־Wi-Fi שלך',
-      pick: 'בחר תמונות, סרטונים או קבצים לשליחה',
-      sending: 'שולח…',
+      pick: 'בחירת תמונות או קבצים',
+      sending: 'נשלח…',
       done: 'נשמר בתיקיית ההורדות במחשב ✓',
       staged: 'מוכנים להורדה מהמחשב לטלפון:',
       dl: 'הורדה',
@@ -207,7 +125,7 @@
     const pctEl = document.getElementById('progPct');
     const cur = document.getElementById('curName');
     wrap.style.display = 'flex';
-    bar.style.background = 'var(--blue)';
+    bar.style.background = 'var(--accent)';
 
     for (let idx = 0; idx < files.length; idx++) {
       const f = files[idx];
@@ -230,14 +148,14 @@
         xhr.onerror = reject;
         xhr.send(f);
       }); } catch (_) {
-        bar.style.background = '#FF3B30';
+        bar.style.background = 'var(--bad)';
         st.textContent = STR[lang].failed;
         input.value = '';
         return;
       }
     }
     bar.style.width = '100%';
-    bar.style.background = 'var(--green)';
+    bar.style.background = 'var(--good)';
     st.textContent = STR[lang].done;
     pctEl.textContent = '100%';
     input.value = '';
@@ -251,7 +169,7 @@
         return;
       }
       const d = await r.json();
-      if (d.device_name) document.getElementById('pcTitle').textContent = `Beam · ${d.device_name}`;
+      if (d.device_name) document.getElementById('pcTitle').textContent = d.device_name;
       const card = document.getElementById('stagedCard');
       const list = document.getElementById('stagedList');
       if (d.staged && d.staged.length) {

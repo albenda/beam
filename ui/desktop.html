@@ -7,1118 +7,419 @@
 <link rel="icon" href="/assets/beam.svg" />
 <style>
   :root {
-    --beam-canvas: #F2F5FA;
-    --beam-canvas-grad-1: #F8FAFF;
-    --beam-canvas-grad-2: #EAF0FA;
-    --beam-glass: rgba(255, 255, 255, 0.72);
-    --beam-glass-strong: rgba(255, 255, 255, 0.88);
-    --beam-glass-elevated: rgba(255, 255, 255, 0.94);
-    --beam-control-bg: rgba(15, 23, 42, 0.055);
-    --beam-control-pill: #FFFFFF;
-    --beam-rim: rgba(15, 23, 42, 0.075);
-    --beam-rim-strong: rgba(15, 23, 42, 0.13);
-    --beam-catchlight: rgba(255, 255, 255, 0.85);
-    --beam-ink: #0F172A;
-    --beam-ink-secondary: #334155;
-    --beam-ink-tertiary: #64748B;
-    --beam-ink-muted: #94A3B8;
-    --beam-signal: #007AFF;
-    --beam-signal-hover: #0066D6;
-    --beam-signal-soft: rgba(0, 122, 255, 0.11);
-    --beam-signal-ring: rgba(0, 122, 255, 0.22);
-    --beam-emerald: #28CD41;
-    --beam-emerald-soft: rgba(40, 205, 65, 0.13);
-    --beam-amber: #FF9500;
-    --beam-amber-soft: rgba(255, 149, 0, 0.14);
-    --beam-coral: #FF3B30;
-    --beam-coral-soft: rgba(255, 59, 48, 0.12);
-    --beam-scrim: rgba(15, 23, 42, 0.28);
-    --beam-shadow-card: 0 0 0 1px rgba(15, 23, 42, 0.055), 0 8px 24px -6px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
-    --beam-shadow-float: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 22px 48px -12px rgba(15, 23, 42, 0.18), 0 6px 16px -4px rgba(15, 23, 42, 0.08);
-    --beam-radar-stroke: rgba(0, 122, 255, 0.17);
-    --beam-radar-fill: rgba(0, 122, 255, 0.035);
-    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-    --ease-out-quart: cubic-bezier(0.2, 0, 0, 1);
+    --canvas: #F5F5F7;
+    --surface: #FFFFFF;
+    --raised: #FFFFFF;
+    --fill: rgba(0, 0, 0, 0.05);
+    --fill-strong: rgba(0, 0, 0, 0.09);
+    --line: rgba(0, 0, 0, 0.09);
+    --ring: rgba(0, 0, 0, 0.065);
+    --platter: linear-gradient(#FFFFFF, #F1F2F5);
+    --ink: #1D1D1F;
+    --ink-2: #55555B;
+    --ink-3: #75757C;
+    --accent: #1A66E8;
+    --accent-press: #1457CC;
+    --accent-soft: rgba(26, 102, 232, 0.10);
+    --good: #1F8A46;
+    --bad: #C9342B;
+    --scrim: rgba(0, 0, 0, 0.26);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 18px rgba(0, 0, 0, 0.07);
+    --shadow-float: 0 0 0 0.5px rgba(0, 0, 0, 0.10), 0 18px 50px rgba(0, 0, 0, 0.18);
+    --spring: cubic-bezier(0.22, 1, 0.36, 1);
   }
-
   [data-theme="dark"] {
-    --beam-canvas: #0B0E14;
-    --beam-canvas-grad-1: #111723;
-    --beam-canvas-grad-2: #090C12;
-    --beam-glass: rgba(22, 28, 40, 0.72);
-    --beam-glass-strong: rgba(26, 33, 47, 0.86);
-    --beam-glass-elevated: rgba(30, 38, 54, 0.94);
-    --beam-control-bg: rgba(255, 255, 255, 0.07);
-    --beam-control-pill: rgba(255, 255, 255, 0.14);
-    --beam-rim: rgba(255, 255, 255, 0.085);
-    --beam-rim-strong: rgba(255, 255, 255, 0.16);
-    --beam-catchlight: rgba(255, 255, 255, 0.11);
-    --beam-ink: #F8FAFC;
-    --beam-ink-secondary: #CBD5E1;
-    --beam-ink-tertiary: #94A3B8;
-    --beam-ink-muted: #64748B;
-    --beam-signal: #0A84FF;
-    --beam-signal-hover: #3399FF;
-    --beam-signal-soft: rgba(10, 132, 255, 0.16);
-    --beam-signal-ring: rgba(10, 132, 255, 0.30);
-    --beam-emerald: #30D158;
-    --beam-emerald-soft: rgba(48, 209, 88, 0.16);
-    --beam-amber: #FF9F0A;
-    --beam-amber-soft: rgba(255, 159, 10, 0.18);
-    --beam-coral: #FF453A;
-    --beam-coral-soft: rgba(255, 69, 58, 0.18);
-    --beam-scrim: rgba(2, 6, 14, 0.58);
-    --beam-shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 28px -8px rgba(0, 0, 0, 0.45);
-    --beam-shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.11), 0 28px 60px -12px rgba(0, 0, 0, 0.68);
-    --beam-radar-stroke: rgba(10, 132, 255, 0.22);
-    --beam-radar-fill: rgba(10, 132, 255, 0.05);
+    --canvas: #161618;
+    --surface: #242427;
+    --raised: #2A2A2E;
+    --fill: rgba(255, 255, 255, 0.075);
+    --fill-strong: rgba(255, 255, 255, 0.13);
+    --line: rgba(255, 255, 255, 0.10);
+    --ring: rgba(255, 255, 255, 0.06);
+    --platter: linear-gradient(#333338, #26262A);
+    --ink: #F5F5F7;
+    --ink-2: #B9B9C0;
+    --ink-3: #98989F;
+    --accent: #3B82F6;
+    --accent-press: #5B97F8;
+    --accent-soft: rgba(59, 130, 246, 0.18);
+    --good: #4CC177;
+    --bad: #FF6A60;
+    --scrim: rgba(0, 0, 0, 0.5);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 22px rgba(0, 0, 0, 0.28);
+    --shadow-float: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 22px 60px rgba(0, 0, 0, 0.6);
   }
 
-  .no-transitions *, .no-transitions *::before, .no-transitions *::after {
-    transition: none !important;
-  }
-
-  * {
-    box-sizing: border-box;
-    -webkit-tap-highlight-color: transparent;
-    user-select: none;
-  }
-
+  .no-transitions *, .no-transitions *::before, .no-transitions *::after { transition: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
   html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Hebrew", sans-serif;
+    margin: 0; width: 100%; height: 100%; overflow: hidden;
+    font: 13px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Hebrew", sans-serif;
     -webkit-font-smoothing: antialiased;
-    background: radial-gradient(120% 90% at 50% 100%, var(--beam-canvas-grad-1) 0%, var(--beam-canvas-grad-2) 100%);
-    color: var(--beam-ink);
+    background: var(--canvas); color: var(--ink);
   }
-
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
   .tabular { font-variant-numeric: tabular-nums; }
   .bidi-auto { unicode-bidi: plaintext; }
+  .icon { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-  .app-shell {
-    position: relative;
-    width: 100vw;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
+  .app-shell { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
 
-  /* ---------- Top Floating Translucent Chrome ---------- */
-  .topbar {
-    position: relative;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 20px;
-    background: var(--beam-glass);
-    backdrop-filter: blur(26px) saturate(180%);
-    -webkit-backdrop-filter: blur(26px) saturate(180%);
-    border-bottom: 1px solid var(--beam-rim);
-    box-shadow: inset 0 1px 0 var(--beam-catchlight);
-    gap: 12px;
-  }
-
-  .brand-cluster {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-
-  .brand-logo {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    flex-shrink: 0;
-    filter: drop-shadow(0 2px 5px rgba(0, 122, 255, 0.18));
-  }
-
-  .brand-titles {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .brand-name {
-    font-size: 17px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-    color: var(--beam-ink);
-  }
-
-  .brand-sub {
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--beam-ink-tertiary);
-  }
-
-  .radio-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 12px;
-    border-radius: 999px;
-    border: 1px solid var(--beam-rim);
-    background: var(--beam-glass-strong);
-    color: var(--beam-ink-secondary);
-    font-size: 12px;
-    font-weight: 600;
-    font-family: inherit;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: transform 140ms var(--ease-out-quart), background-color 150ms ease, border-color 150ms ease;
-  }
-  .radio-pill:hover {
-    border-color: var(--beam-rim-strong);
-    background: var(--beam-glass-elevated);
-  }
-  .radio-pill:active { transform: scale(0.96); }
-
-  .status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--beam-amber);
-    box-shadow: 0 0 0 3px var(--beam-amber-soft);
-    flex-shrink: 0;
-  }
-  .status-dot.ready {
-    background: var(--beam-emerald);
-    box-shadow: 0 0 0 3px var(--beam-emerald-soft);
-  }
-  .status-dot.scanning {
-    background: var(--beam-signal);
-    box-shadow: 0 0 0 4px var(--beam-signal-soft);
-    animation: dotPulse 1.2s ease-in-out infinite;
-  }
-
-  @keyframes dotPulse {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.25); opacity: 0.7; }
-  }
-
-  .toolbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
+  /* ---------- Buttons ---------- */
   .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    height: 34px;
-    padding: 0 13px;
-    border-radius: 10px;
-    border: 1px solid var(--beam-rim);
-    background: var(--beam-glass-strong);
-    color: var(--beam-ink);
-    font-size: 12.5px;
-    font-weight: 600;
-    font-family: inherit;
-    white-space: nowrap;
-    cursor: pointer;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 var(--beam-catchlight);
-    transition: transform 140ms var(--ease-out-quart), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    height: 34px; padding: 0 15px; border: 0; border-radius: 999px;
+    background: var(--fill); color: var(--ink);
+    font-size: 13px; font-weight: 550; white-space: nowrap; cursor: pointer;
+    transition: background-color 140ms ease, transform 140ms var(--spring);
   }
-  .btn:hover:not(:disabled) {
-    background: var(--beam-glass-elevated);
-    border-color: var(--beam-rim-strong);
-  }
-  .btn:not(:disabled):active { transform: scale(0.96); }
-  .btn:disabled { opacity: 0.45; cursor: default; }
-  .btn-primary {
-    background: var(--beam-signal);
-    border-color: rgba(255, 255, 255, 0.16);
-    color: #FFFFFF;
-    box-shadow: 0 4px 12px rgba(0, 122, 255, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--beam-signal-hover);
-    border-color: rgba(255, 255, 255, 0.24);
-  }
-  .btn-subtle {
-    background: var(--beam-signal-soft);
-    border-color: rgba(0, 122, 255, 0.18);
-    color: var(--beam-signal);
-    box-shadow: none;
-  }
-  .btn-subtle:hover:not(:disabled) {
-    background: rgba(0, 122, 255, 0.17);
-    border-color: rgba(0, 122, 255, 0.28);
-  }
-  .btn-icon { width: 34px; padding: 0; }
-  .btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .btn:hover:not(:disabled) { background: var(--fill-strong); }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn-primary { background: var(--accent); color: #FFF; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-press); }
+  .btn-small { height: 28px; padding: 0 12px; font-size: 12.5px; }
+  .btn-quiet { background: transparent; color: var(--ink-2); }
+  .btn-round { width: 34px; padding: 0; }
 
-  .badge-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    border-radius: 999px;
-    background: var(--beam-signal);
-    color: #FFF;
-    font-size: 10.5px;
-    font-weight: 700;
-  }
-
-  /* ---------- Central Spatial Radar Stage ---------- */
-  .radar-stage {
-    position: relative;
-    flex: 1;
-    width: 100%;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .radar-field {
-    position: absolute;
-    inset: 0;
+  /* ---------- Top ---------- */
+  .topbar {
+    position: absolute; inset: 0 0 auto; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 16px 0 18px;
     pointer-events: none;
-    overflow: hidden;
+  }
+  [dir="rtl"] .topbar { padding: 14px 18px 0 16px; }
+  .topbar > * { pointer-events: auto; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+  .brand img { width: 28px; height: 28px; }
+  .top-actions { display: flex; gap: 4px; }
+  .badge-count {
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--fill-strong); font-size: 11px; font-weight: 600;
   }
 
-  .radar-ring {
-    position: absolute;
-    left: 50%;
-    bottom: 62px;
-    transform: translate(-50%, 50%);
-    border-radius: 50%;
-    border: 1.2px solid var(--beam-radar-stroke);
-    background: radial-gradient(circle, transparent 58%, var(--beam-radar-fill) 100%);
+  /* ---------- The radar ---------- */
+  .radar-stage { position: absolute; inset: 0; overflow: hidden; }
+  .radar-ring, .radar-pulse {
+    position: absolute; left: 50%; bottom: 118px; border-radius: 50%;
+    transform: translate(-50%, 50%); pointer-events: none;
   }
-  .radar-ring.r1 { width: 220px; height: 220px; }
-  .radar-ring.r2 { width: 420px; height: 420px; }
-  .radar-ring.r3 { width: 640px; height: 640px; }
-  .radar-ring.r4 { width: 880px; height: 880px; opacity: 0.65; }
-
+  .radar-ring { border: 1px solid var(--ring); }
+  .r1 { width: 200px; height: 200px; }
+  .r2 { width: 420px; height: 420px; }
+  .r3 { width: 680px; height: 680px; }
+  .r4 { width: 980px; height: 980px; }
+  .r5 { width: 1320px; height: 1320px; }
+  .r6 { width: 1700px; height: 1700px; }
   .radar-pulse {
-    position: absolute;
-    left: 50%;
-    bottom: 62px;
-    width: 160px;
-    height: 160px;
-    border-radius: 50%;
-    border: 1.8px solid var(--beam-signal);
-    transform: translate(-50%, 50%) scale(0.5);
-    opacity: 0;
-    animation: sonarExpand 4.2s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+    width: 1320px; height: 1320px; border: 1.5px solid var(--accent); opacity: 0;
+    animation: pulse 5s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
   }
-  .radar-pulse.p2 { animation-delay: 2.1s; }
-  .radar-stage.mode-off .radar-pulse { display: none; }
-
-  @keyframes sonarExpand {
-    0% { transform: translate(-50%, 50%) scale(0.45); opacity: 0.55; }
-    100% { transform: translate(-50%, 50%) scale(5.4); opacity: 0; }
+  .mode-off .radar-pulse, .has-transfer .radar-pulse { display: none; }
+  @keyframes pulse {
+    0% { transform: translate(-50%, 50%) scale(0.06); opacity: 0; }
+    12% { opacity: 0.34; }
+    100% { transform: translate(-50%, 50%) scale(1); opacity: 0; }
   }
 
   .stage-header {
-    position: relative;
-    z-index: 10;
-    margin-top: 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding: 0 20px;
+    position: absolute; inset: 60px 0 auto; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 20px;
   }
-
+  .stage-hint { font-size: 13px; color: var(--ink-3); text-align: center; padding: 2px 12px; border-radius: 12px; background: var(--canvas); }
+  .stage-hint:empty { display: none; }
+  body:has(#dropVeil:not([style*="none"])) .stage-hint { visibility: hidden; }
   .queued-banner {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    padding: 7px 14px;
-    border-radius: 999px;
-    background: var(--beam-signal);
-    color: #FFF;
-    font-size: 13px;
-    font-weight: 600;
-    box-shadow: 0 8px 20px -4px rgba(0, 122, 255, 0.38);
-    animation: enterPop 260ms var(--ease-spring) both;
+    display: inline-flex; align-items: center; gap: 10px; max-width: 100%;
+    padding: 6px 7px 6px 16px; border-radius: 999px;
+    background: var(--accent); color: #FFF; font-weight: 550;
+    animation: rise 240ms var(--spring) both;
   }
-  .queued-cancel {
-    background: rgba(255, 255, 255, 0.2);
-    border: none;
-    color: #FFF;
-    border-radius: 999px;
-    padding: 2px 9px;
-    font-size: 11.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .queued-cancel:hover { background: rgba(255, 255, 255, 0.3); }
-
-  .stage-hint {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--beam-ink-tertiary);
-    text-align: center;
-  }
+  [dir="rtl"] .queued-banner { padding: 6px 16px 6px 7px; }
+  .queued-banner > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .queued-cancel { border: 0; border-radius: 999px; height: 24px; padding: 0 11px; background: rgba(255, 255, 255, 0.2); color: #FFF; font-size: 12px; font-weight: 600; cursor: pointer; }
 
   .peers-arena {
-    position: relative;
-    z-index: 10;
-    flex: 1;
-    width: 100%;
-    max-width: 860px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 20px;
-    padding: 12px 28px 130px;
-    align-content: center;
+    position: absolute; inset: 104px 0 226px; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center;
+    gap: 14px 22px; padding: 0 28px; overflow-y: auto; scrollbar-width: none;
   }
+  .has-transfer .peers-arena { bottom: 262px; }
 
-  .empty-orbit {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    max-width: 400px;
-    text-align: center;
-    padding: 20px 24px;
-    border-radius: 22px;
-    background: var(--beam-glass);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid var(--beam-rim);
-    box-shadow: var(--beam-shadow-card);
-  }
-  .empty-orbit-title { font-size: 15px; font-weight: 650; color: var(--beam-ink); }
-  .empty-orbit-desc { font-size: 12.5px; line-height: 1.5; color: var(--beam-ink-tertiary); }
-
-  /* Peer Device Card */
   .peer-card {
-    position: relative;
-    width: 168px;
-    padding: 16px 14px 15px;
-    border-radius: 24px;
-    background: var(--beam-glass-strong);
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border: 1px solid var(--beam-rim);
-    box-shadow: var(--beam-shadow-card), inset 0 1px 0 var(--beam-catchlight);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    transition: transform 180ms var(--ease-spring), box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
-    animation: enterPop 300ms var(--ease-spring) both;
+    position: relative; width: 152px; padding: 8px 6px 6px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    border: 0; background: none; cursor: pointer;
+    transform: translateY(var(--drop, 0));
+    animation: appear 380ms var(--spring) both;
   }
-  .peer-card:hover {
-    transform: translateY(-3px);
-    background: var(--beam-glass-elevated);
-    border-color: var(--beam-signal-ring);
-    box-shadow: var(--beam-shadow-float);
-  }
-  .peer-card:active { transform: scale(0.96); }
-  .peer-card.drop-target {
-    border-color: var(--beam-signal);
-    background: var(--beam-signal-soft);
-    transform: scale(1.04);
-    box-shadow: 0 0 0 3px var(--beam-signal-ring), var(--beam-shadow-float);
-  }
-
-  .peer-trust-btn {
-    position: absolute;
-    top: 9px;
-    inset-inline-end: 9px;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--beam-ink-muted);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity 150ms ease, transform 140ms var(--ease-out-quart), color 150ms ease, background-color 150ms ease;
-  }
-  .peer-card:hover .peer-trust-btn,
-  .peer-trust-btn.trusted { opacity: 1; }
-  .peer-trust-btn.trusted {
-    color: #F59E0B;
-    background: rgba(245, 158, 11, 0.12);
-  }
-  .peer-trust-btn:hover { background: var(--beam-control-bg); }
-  .peer-trust-btn:active { transform: scale(0.92); }
-
-  .avatar-wrap {
-    position: relative;
-    width: 90px;
-    height: 90px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
+  .avatar-wrap { position: relative; width: 116px; height: 116px; margin-bottom: 7px; }
   .avatar-circle {
-    width: 78px;
-    height: 78px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.92), rgba(226, 236, 252, 0.55));
-    border: 1px solid var(--beam-rim);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px rgba(15, 23, 42, 0.06);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform 200ms var(--ease-spring), background-color 200ms ease;
+    position: absolute; inset: 6px; border-radius: 50%;
+    background: var(--platter); box-shadow: 0 0 0 1px var(--line), var(--shadow);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 220ms var(--spring), box-shadow 180ms ease;
   }
-  [data-theme="dark"] .avatar-circle {
-    background: radial-gradient(circle at 50% 35%, rgba(45, 58, 82, 0.85), rgba(20, 27, 40, 0.75));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 14px rgba(0, 0, 0, 0.35);
+  .device-art { width: 74px; height: 74px; object-fit: contain; pointer-events: none; }
+  .peer-card:hover .avatar-circle { transform: scale(1.045); }
+  .peer-card:active .avatar-circle { transform: scale(0.97); }
+  .peer-card.drop-target .avatar-circle { transform: scale(1.09); box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
+  .progress-ring-svg { position: absolute; inset: 0; width: 116px; height: 116px; transform: rotate(-90deg); pointer-events: none; }
+  .progress-ring-track, .progress-ring-bar { fill: none; stroke-width: 3; }
+  .progress-ring-track { stroke: var(--fill-strong); }
+  .progress-ring-bar { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 140ms linear; }
+  .waiting .progress-ring-bar { transform-origin: 50% 50%; animation: turn 1.4s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  .peer-name, .peer-status { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+  .peer-name { font-size: 13.5px; font-weight: 600; }
+  .peer-status { font-size: 12px; color: var(--ink-3); }
+  .peer-status.active { color: var(--accent); }
+  .peer-status.done { color: var(--good); }
+  .peer-status.err { color: var(--bad); }
+  .peer-trust-btn {
+    position: absolute; top: 12px; inset-inline-end: 17px; z-index: 2;
+    width: 28px; height: 28px; border: 0; border-radius: 50%; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 2px 6px rgba(0, 0, 0, 0.12);
+    color: var(--ink-3); cursor: pointer; opacity: 0; transition: opacity 150ms ease;
   }
-  .avatar-circle img.device-art {
-    width: 70px;
-    height: 70px;
-    object-fit: contain;
-    pointer-events: none;
-    filter: drop-shadow(0 3px 5px rgba(15, 23, 42, 0.10));
-  }
+  .peer-card:hover .peer-trust-btn, .peer-trust-btn:focus-visible, .peer-trust-btn.trusted { opacity: 1; }
+  .peer-trust-btn.trusted { color: var(--accent); }
+  .peer-trust-btn .icon { width: 15px; height: 15px; stroke-width: 2; }
 
-  .progress-ring-svg {
-    position: absolute;
-    inset: 0;
-    width: 90px;
-    height: 90px;
-    transform: rotate(-90deg);
-    pointer-events: none;
-  }
-  .progress-ring-track {
-    fill: none;
-    stroke: var(--beam-signal-soft);
-    stroke-width: 3.5;
-  }
-  .progress-ring-bar {
-    fill: none;
-    stroke: var(--beam-signal);
-    stroke-width: 3.5;
-    stroke-linecap: round;
-    transition: stroke-dashoffset 140ms linear;
-  }
-  .progress-ring-bar.done { stroke: var(--beam-emerald); }
+  .empty { max-width: 430px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .empty-title { font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
+  .empty-desc { font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
+  .empty-desc strong { color: var(--ink); font-weight: 600; }
+  .empty-actions { display: flex; gap: 8px; margin-top: 8px; }
 
-  .peer-name {
-    width: 100%;
-    font-size: 13.5px;
-    font-weight: 650;
-    color: var(--beam-ink);
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .peer-status {
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--beam-ink-tertiary);
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-  }
-  .peer-status.active { color: var(--beam-signal); font-weight: 600; }
-  .peer-status.done { color: var(--beam-emerald); font-weight: 600; }
-  .peer-status.err { color: var(--beam-coral); font-weight: 600; }
-
-  /* Self Anchor Node at Base of Radar */
+  /* ---------- This computer ---------- */
   .self-node {
-    position: absolute;
-    bottom: 14px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 12;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
+    position: absolute; left: 50%; bottom: 20px; z-index: 16; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center;
   }
-
   .self-orb {
-    position: relative;
-    width: 72px;
-    height: 72px;
-    border-radius: 50%;
-    background: var(--beam-glass-elevated);
-    border: 1.5px solid rgba(0, 122, 255, 0.28);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 10px 26px rgba(0, 122, 255, 0.22), inset 0 1.5px 0 var(--beam-catchlight);
-    cursor: pointer;
-    transition: transform 160ms var(--ease-spring), border-color 160ms ease;
+    width: 78px; height: 78px; margin-bottom: 8px; border: 0; padding: 0; border-radius: 50%;
+    background: var(--platter); box-shadow: 0 0 0 1px var(--line), var(--shadow);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: transform 200ms var(--spring);
   }
-  .self-orb:hover { transform: scale(1.06); border-color: var(--beam-signal); }
-  .self-orb:active { transform: scale(0.96); }
-  .self-orb img { width: 62px; height: 62px; object-fit: contain; pointer-events: none; }
-
-  .self-online-dot {
-    position: absolute;
-    bottom: 2px;
-    right: 3px;
-    width: 13px;
-    height: 13px;
-    border-radius: 50%;
-    background: var(--beam-emerald);
-    border: 2.5px solid #FFFFFF;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
+  .self-orb:hover { transform: scale(1.05); }
+  .self-orb img { width: 54px; height: 54px; object-fit: contain; }
+  .self-name { font-size: 13.5px; font-weight: 600; border: 0; background: none; padding: 0 6px; cursor: pointer; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .self-visible {
+    display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 2px 8px; border-radius: 8px;
+    font-size: 12px; color: var(--accent); cursor: pointer;
   }
-  .radar-stage.mode-off .self-online-dot { background: var(--beam-ink-muted); }
-
-  .self-label-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 11px;
-    border-radius: 999px;
-    background: var(--beam-glass-strong);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--beam-rim);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--beam-ink-secondary);
-    cursor: pointer;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  .self-visible:hover { background: var(--accent-soft); }
+  .self-visible .icon { width: 11px; height: 11px; stroke-width: 2.4; }
+  .menu {
+    position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 30;
+    min-width: 232px; padding: 5px; border-radius: 13px;
+    background: var(--raised); box-shadow: var(--shadow-float); animation: rise 160ms var(--spring) both;
   }
-  .self-label-pill:hover { border-color: var(--beam-rim-strong); color: var(--beam-ink); }
+  .menu button {
+    display: grid; grid-template-columns: 20px 1fr; column-gap: 6px; width: 100%; padding: 7px 9px;
+    border: 0; border-radius: 8px; background: none; text-align: start; cursor: pointer; font-weight: 550;
+  }
+  .menu button:hover { background: var(--fill); }
+  .menu small { grid-column: 2; font-size: 11.5px; font-weight: 400; color: var(--ink-3); }
+  .menu .tick { color: var(--accent); visibility: hidden; }
+  .menu [aria-checked="true"] .tick { visibility: visible; }
 
-  /* ---------- Live Transfer Floating Dynamic Island ---------- */
+  .corner { position: absolute; bottom: 20px; z-index: 14; display: flex; gap: 8px; }
+  .corner.start { inset-inline-start: 18px; }
+  .corner.end { inset-inline-end: 18px; }
+  .corner .btn { height: 38px; padding: 0 17px; }
+
+  /* ---------- A transfer ---------- */
   .transfer-island {
-    position: absolute;
-    bottom: 120px;
-    left: 0;
-    right: 0;
-    margin-inline: auto;
-    z-index: 25;
-    width: min(476px, calc(100vw - 36px));
-    padding: 12px 14px;
-    border-radius: 20px;
-    background: var(--beam-glass-elevated);
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
-    border: 1px solid var(--beam-rim-strong);
-    box-shadow: var(--beam-shadow-float), inset 0 1px 0 var(--beam-catchlight);
-    display: flex;
-    align-items: center;
-    gap: 13px;
-    animation: enterPop 280ms var(--ease-spring) both;
+    position: absolute; bottom: 160px; left: 0; right: 0; margin-inline: auto; z-index: 15;
+    width: min(500px, calc(100vw - 36px)); padding: 11px 13px; border-radius: 18px;
+    background: var(--raised); box-shadow: var(--shadow-float);
+    display: flex; align-items: center; gap: 13px;
+    animation: rise 260ms var(--spring) both;
   }
-
-  .island-thumb {
-    width: 48px;
-    height: 48px;
-    border-radius: 11px;
-    flex-shrink: 0;
-    background: var(--beam-signal-soft);
-    border: 1px solid var(--beam-rim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--beam-signal);
-    overflow: hidden;
+  .island-thumb, .hist-thumb {
+    width: 46px; height: 46px; border-radius: 10px; flex-shrink: 0; overflow: hidden;
+    background: var(--fill); color: var(--ink-3);
+    display: flex; align-items: center; justify-content: center;
   }
-  .island-thumb img { width: 100%; height: 100%; object-fit: cover; }
-
-  .island-body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .island-top {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .island-title {
-    font-size: 13.5px;
-    font-weight: 650;
-    color: var(--beam-ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .island-speed { font-size: 11.5px; font-weight: 600; color: var(--beam-signal); flex-shrink: 0; }
-  .island-speed.done { color: var(--beam-emerald); }
-
-  .progress-track {
-    width: 100%;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--beam-control-bg);
-    overflow: hidden;
-  }
-  .progress-fill {
-    height: 100%;
-    width: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #007AFF, #34AADC);
-    transform-origin: left center;
-    transition: transform 110ms linear;
-  }
-  [dir="rtl"] .progress-fill { transform-origin: right center; }
-  .progress-fill.done { background: var(--beam-emerald); }
-
-  .island-meta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 11.5px;
-    color: var(--beam-ink-tertiary);
-    gap: 8px;
-  }
+  .island-thumb img, .hist-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .hist-thumb img.device-art { width: 38px; height: 38px; object-fit: contain; }
+  .island-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .island-top, .island-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .island-top > :first-child, .island-meta > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .island-title { font-size: 13.5px; font-weight: 600; }
+  .island-speed { flex-shrink: 0; font-size: 12px; color: var(--ink-2); }
+  .island-speed.done { color: var(--good); }
+  .island-speed.err { color: var(--bad); }
+  .island-meta { font-size: 12px; color: var(--ink-3); }
   .island-meta > span { white-space: nowrap; }
-  .island-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; }
-  .island-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .island-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .island-code { text-align: center; padding: 0 4px 0 12px; border-inline-start: 1px solid var(--line); }
+  .island-code small { display: block; font-size: 11px; color: var(--ink-3); }
+  .island-code b { font-size: 20px; font-weight: 650; letter-spacing: 0.03em; }
+  .progress-track { height: 5px; border-radius: 3px; background: var(--fill-strong); overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 3px; background: var(--accent); transform-origin: left; transition: transform 110ms linear; }
+  [dir="rtl"] .progress-fill { transform-origin: right; }
+  .progress-fill.done { background: var(--good); }
 
-  /* ---------- Bottom Dock Controls ---------- */
-  .bottom-dock {
-    position: relative;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 11px 20px;
-    background: var(--beam-glass);
-    backdrop-filter: blur(26px) saturate(180%);
-    -webkit-backdrop-filter: blur(26px) saturate(180%);
-    border-top: 1px solid var(--beam-rim);
-    box-shadow: inset 0 1px 0 var(--beam-catchlight);
-  }
-
-  .dock-group { display: flex; align-items: center; gap: 8px; }
-  .dock-label { font-size: 12px; font-weight: 600; color: var(--beam-ink-tertiary); }
-
-  .segmented {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px;
-    border-radius: 10px;
-    background: var(--beam-control-bg);
-    border: 1px solid var(--beam-rim);
-    gap: 2px;
-  }
-  .seg-btn {
-    border: none;
-    background: transparent;
-    color: var(--beam-ink-secondary);
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    height: 26px;
-    padding: 0 10px;
-    border-radius: 7px;
-    cursor: pointer;
-    transition: background-color 140ms ease, color 140ms ease, transform 120ms var(--ease-out-quart);
-  }
-  .seg-btn:hover { color: var(--beam-ink); }
-  .seg-btn:active { transform: scale(0.96); }
-  .seg-btn.active {
-    background: var(--beam-control-pill);
-    color: var(--beam-ink);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
-  }
-
-  /* ---------- Modals & Sheets ---------- */
+  /* ---------- Sheets ---------- */
   .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background: var(--beam-scrim);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    animation: fadeIn 180ms ease both;
+    position: fixed; inset: 0; z-index: 60; padding: 20px; background: var(--scrim);
+    display: flex; align-items: center; justify-content: center; animation: fade 160ms ease both;
   }
-
   .glass-sheet {
-    width: min(426px, 100%);
-    border-radius: 26px;
-    padding: 22px;
-    background: var(--beam-glass-elevated);
-    backdrop-filter: blur(32px) saturate(190%);
-    -webkit-backdrop-filter: blur(32px) saturate(190%);
-    border: 1px solid var(--beam-rim-strong);
-    box-shadow: var(--beam-shadow-float), inset 0 1px 0 var(--beam-catchlight);
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    animation: sheetEnter 320ms var(--ease-spring) both;
+    width: min(420px, 100%); max-height: 100%; overflow-y: auto; padding: 22px; border-radius: 22px;
+    background: var(--raised); box-shadow: var(--shadow-float);
+    display: flex; flex-direction: column; gap: 14px;
+    animation: rise 280ms var(--spring) both;
   }
-
-  .offer-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .offer-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: var(--beam-signal-soft);
-    color: var(--beam-signal);
-    font-size: 11.5px;
-    font-weight: 700;
-  }
-  .offer-timer { font-size: 12px; font-weight: 600; color: var(--beam-ink-tertiary); }
-
-  .offer-preview-box {
-    position: relative;
-    width: 100%;
-    height: 186px;
-    border-radius: 16px;
-    background: var(--beam-control-bg);
-    border: 1px solid var(--beam-rim);
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
+  .glass-sheet.wide { width: min(500px, 100%); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .offer-title { font-size: 18px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.3; }
+  .offer-sub { font-size: 13px; line-height: 1.5; color: var(--ink-2); margin-top: -7px; }
+  .offer-from { display: flex; align-items: center; gap: 14px; }
+  .offer-from .avatar-circle { position: static; width: 68px; height: 68px; flex-shrink: 0; }
+  .offer-from .device-art { width: 47px; height: 47px; }
+  .offer-from .offer-sub { margin-top: 3px; }
+  .offer-preview-box { height: 190px; border-radius: 14px; overflow: hidden; background: var(--fill); }
   .offer-preview-box img { width: 100%; height: 100%; object-fit: cover; }
-  .offer-preview-fallback {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    color: var(--beam-signal);
-  }
-  .offer-preview-fallback img.device-art { width: 92px; height: 92px; object-fit: contain; }
-
-  .offer-title { font-size: 17px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.3; color: var(--beam-ink); }
-  .offer-sub { font-size: 13px; color: var(--beam-ink-secondary); margin-top: -8px; }
-
-  .offer-files-list {
-    max-height: 110px;
-    overflow-y: auto;
-    border-radius: 12px;
-    background: var(--beam-control-bg);
-    padding: 8px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .offer-file-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12px;
-    color: var(--beam-ink-secondary);
-    gap: 10px;
-  }
-  .offer-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-  .offer-file-size { color: var(--beam-ink-tertiary); flex-shrink: 0; }
-
-  .trust-check-row {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--beam-ink-secondary);
-    cursor: pointer;
-  }
-  .trust-check-row input { width: 16px; height: 16px; accent-color: var(--beam-signal); cursor: pointer; }
-
-  .sheet-actions { display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px; }
-  .sheet-actions .btn { height: 40px; border-radius: 12px; font-size: 13.5px; }
-
-  /* History Slide-over Drawer */
-  .drawer-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background: rgba(15, 23, 42, 0.16);
-    display: flex;
-    justify-content: flex-end;
-    animation: fadeIn 160ms ease both;
-  }
-  .history-drawer {
-    width: min(375px, 92vw);
-    height: 100%;
-    background: var(--beam-glass-elevated);
-    backdrop-filter: blur(30px) saturate(185%);
-    -webkit-backdrop-filter: blur(30px) saturate(185%);
-    border-inline-start: 1px solid var(--beam-rim-strong);
-    box-shadow: var(--beam-shadow-float);
-    display: flex;
-    flex-direction: column;
-    animation: slideInEnd 280ms var(--ease-spring) both;
-  }
-  @keyframes slideInEnd {
-    from { transform: translateX(32px); opacity: 0; }
-    to { transform: translateX(0); opacity: 1; }
-  }
-  [dir="rtl"] @keyframes slideInEnd {
-    from { transform: translateX(-32px); opacity: 0; }
-    to { transform: translateX(0); opacity: 1; }
-  }
-
-  .drawer-head {
-    padding: 16px 18px;
-    border-bottom: 1px solid var(--beam-rim);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .drawer-title { font-size: 15.5px; font-weight: 700; }
-  .drawer-list {
-    flex: 1;
-    overflow-y: auto;
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .hist-card {
-    padding: 11px;
-    border-radius: 15px;
-    background: var(--beam-control-bg);
-    border: 1px solid var(--beam-rim);
-    display: flex;
-    align-items: center;
-    gap: 11px;
-  }
-  .hist-thumb {
-    width: 46px;
-    height: 46px;
-    border-radius: 10px;
-    background: var(--beam-glass-strong);
-    border: 1px solid var(--beam-rim);
-    overflow: hidden;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--beam-signal);
-  }
-  .hist-thumb img { width: 100%; height: 100%; object-fit: cover; }
-  .hist-thumb img.device-art { object-fit: contain; padding: 4px; }
-  .hist-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .hist-name { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hist-meta { font-size: 11px; color: var(--beam-ink-tertiary); }
-  .hist-btns { display: flex; gap: 5px; }
-
-  .qr-frame {
-    align-self: center;
-    padding: 14px;
-    border-radius: 20px;
-    background: #FFFFFF;
-    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
+  .offer-files-list { max-height: 118px; overflow-y: auto; border-radius: 12px; background: var(--fill); padding: 8px 12px; display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
+  .offer-file-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+  .offer-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .offer-file-size { color: var(--ink-3); flex-shrink: 0; }
+  .pair-code-box { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 15px; border-radius: 14px; background: var(--accent-soft); font-weight: 550; }
+  .pair-code { font-size: 28px; font-weight: 650; letter-spacing: 0.04em; white-space: nowrap; }
+  .trust-check-row { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+  .trust-check-row input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--accent); }
+  .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sheet-actions .btn { height: 42px; font-size: 14px; }
   .text-input {
-    width: 100%;
-    height: 40px;
-    padding: 0 13px;
-    border-radius: 11px;
-    border: 1px solid var(--beam-rim-strong);
-    background: var(--beam-control-bg);
-    color: var(--beam-ink);
-    font-family: inherit;
-    font-size: 13.5px;
-    outline: none;
-    user-select: text;
+    width: 100%; height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--fill); color: var(--ink); font: inherit; font-size: 14px; outline: none; user-select: text;
   }
-  .text-input:focus {
-    border-color: var(--beam-signal);
-    box-shadow: 0 0 0 3px var(--beam-signal-soft);
-  }
+  .text-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .note { font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+  .qr-frame { align-self: center; padding: 14px; border-radius: 18px; background: #FFF; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); line-height: 0; }
+
+  /* ---------- Settings ---------- */
+  .group { border-radius: 14px; background: var(--fill); overflow: hidden; flex-shrink: 0; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 8px 14px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row-text { min-width: 0; font-weight: 550; }
+  .row-text small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; line-height: 1.45; color: var(--ink-3); }
+  .row-text small b { color: var(--ink-2); font-weight: 600; }
+  .segmented { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--fill); flex-shrink: 0; }
+  .seg-btn { height: 26px; padding: 0 11px; border: 0; border-radius: 7px; background: none; font-size: 12.5px; font-weight: 500; color: var(--ink-2); cursor: pointer; }
+  .seg-btn.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+  [data-theme="dark"] .seg-btn.active { background: #5A5A60; }
+  .switch { position: relative; width: 42px; height: 25px; border: 0; border-radius: 13px; background: var(--fill-strong); flex-shrink: 0; cursor: pointer; transition: background-color 180ms ease; }
+  .switch::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 21px; height: 21px; border-radius: 50%; background: #FFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28); transition: transform 200ms var(--spring); }
+  .switch[aria-checked="true"] { background: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(17px); }
+  [dir="rtl"] .switch[aria-checked="true"]::after { transform: translateX(-17px); }
+  .command { display: flex; align-items: center; gap: 8px; padding: 0 14px 12px; }
+  .command code { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 9px; background: var(--fill); font: 11.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; user-select: text; word-break: break-word; text-align: left; }
+
+  /* ---------- Recent ---------- */
+  .drawer-scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; justify-content: flex-end; animation: fade 160ms ease both; }
+  .history-drawer { width: min(390px, 92vw); height: 100%; background: var(--raised); box-shadow: var(--shadow-float); display: flex; flex-direction: column; animation: slide 280ms var(--spring) both; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 12px; }
+  .drawer-title { font-size: 17px; font-weight: 650; }
+  .drawer-list { flex: 1; overflow-y: auto; padding: 0 18px 18px; }
+  .hist-card { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .hist-card + .hist-card { border-top: 1px solid var(--line); }
+  .hist-info { flex: 1; min-width: 0; }
+  .hist-name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-meta { font-size: 12px; color: var(--ink-3); }
+  .hist-btns { display: flex; gap: 4px; }
 
   .drop-veil {
-    position: fixed;
-    inset: 12px;
-    z-index: 45;
-    border-radius: 24px;
-    border: 2px dashed var(--beam-signal);
-    background: rgba(0, 122, 255, 0.08);
-    backdrop-filter: blur(4px);
-    pointer-events: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--beam-signal);
+    position: fixed; inset: 10px; z-index: 45; border-radius: 20px; border: 2px solid var(--accent); background: var(--accent-soft);
+    pointer-events: none; display: flex; align-items: flex-start; justify-content: center; padding-top: 48px;
+    font-size: 16px; font-weight: 600; color: var(--accent);
   }
+  .toast-stack { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+  .toast-pill { padding: 9px 17px; border-radius: 999px; background: var(--ink); color: var(--canvas); font-weight: 550; box-shadow: var(--shadow-float); animation: rise 220ms var(--spring) both; transition: opacity 180ms ease; }
 
-  .toast-stack {
-    position: fixed;
-    top: 66px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 80;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    pointer-events: none;
-  }
-  .toast-pill {
-    padding: 8px 16px;
-    border-radius: 999px;
-    background: var(--beam-glass-elevated);
-    backdrop-filter: blur(20px);
-    border: 1px solid var(--beam-rim-strong);
-    box-shadow: var(--beam-shadow-float);
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--beam-ink);
-    animation: enterPop 220ms var(--ease-spring) both;
-  }
+  @keyframes rise { from { opacity: 0; translate: 0 10px; } }
+  @keyframes appear { from { opacity: 0; scale: 0.8; } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes slide { from { opacity: 0; translate: 30px 0; } }
+  [dir="rtl"] .history-drawer { animation-name: slide-rtl; }
+  @keyframes slide-rtl { from { opacity: 0; translate: -30px 0; } }
 
-  @keyframes enterPop {
-    from { opacity: 0; transform: scale(0.97) translateY(8px); }
-    to { opacity: 1; transform: scale(1) translateY(0); }
-  }
-  @keyframes sheetEnter {
-    from { opacity: 0; transform: scale(0.98) translateY(12px); }
-    to { opacity: 1; transform: scale(1) translateY(0); }
-  }
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
+  @media (max-width: 760px) { .corner .label { display: none; } .corner .btn { width: 40px; padding: 0; } .corner.end .btn { width: auto; padding: 0 16px; } .corner.end .label { display: inline; } }
+  @media (max-height: 560px) { .peers-arena { bottom: 150px; } .has-transfer .peers-arena { bottom: 210px; } .self-orb { width: 54px; height: 54px; margin-bottom: 4px; } .self-orb img { width: 38px; height: 38px; } .transfer-island { bottom: 128px; } .radar-ring, .radar-pulse { bottom: 92px; } }
   @media (prefers-reduced-motion: reduce) {
-    .radar-pulse { display: none !important; }
-    *, *::before, *::after {
-      animation-duration: 0.01ms !important;
-      transition-duration: 120ms !important;
-    }
+    .radar-pulse { display: none; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
-  .pair-code-box {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 10px 14px; border-radius: 14px; font-size: 13px; font-weight: 600;
-    background: color-mix(in srgb, var(--beam-blue, #007AFF) 10%, transparent);
-  }
-  .pair-code { font-size: 26px; letter-spacing: 0.06em; white-space: nowrap; }
 </style>
 </head>
 <body>
 <input type="file" id="browserFilePicker" multiple style="display:none" />
 <div class="app-shell" id="app">
   <header class="topbar">
-    <div class="brand-cluster">
-      <img src="/assets/beam.svg" alt="Beam" class="brand-logo" />
-      <div class="brand-titles">
-        <div class="brand-name">Beam</div>
-        <div class="brand-sub" id="brandSub"></div>
-      </div>
-      <button class="radio-pill" id="radioPill">
-        <span class="status-dot" id="radioDot"></span>
-        <span id="radioText">…</span>
+    <div class="brand"><img src="/assets/beam.svg" alt="" /><span>Beam</span></div>
+    <div class="top-actions">
+      <button class="btn btn-quiet" id="btnHistory">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+        <span id="lblRecent"></span>
+        <span class="badge-count tabular" id="histBadge" hidden></span>
       </button>
-    </div>
-
-    <div class="toolbar-actions">
-      <button class="btn btn-primary" id="btnPickFiles">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <span id="lblSendFiles">Send Files</span>
-      </button>
-      <button class="btn" id="btnSendUrl">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-        <span id="lblLink">Link</span>
-      </button>
-      <button class="btn btn-subtle" id="btnTurboQr">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M18 18h3v3h-3z"/><path d="M18 14h3"/><path d="M14 18v3"/></svg>
-        <span id="lblPhone">Phone QR</span>
-      </button>
-      <button class="btn" id="btnHistory">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
-        <span id="lblRecent">Recent</span>
-        <span class="badge-count tabular" id="histBadge" style="display:none">0</span>
-      </button>
-      <button class="btn" id="btnLang" style="padding:0 10px;min-width:40px" title="Switch Language / החלף שפה">עב</button>
-      <button class="btn btn-icon" id="btnTheme" title="Toggle Light / Dark">
-        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <button class="btn btn-quiet btn-round" id="btnSettings">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>
       </button>
     </div>
   </header>
 
   <main class="radar-stage" id="radarStage">
-    <div class="radar-field">
-      <div class="radar-ring r1"></div>
-      <div class="radar-ring r2"></div>
-      <div class="radar-ring r3"></div>
-      <div class="radar-ring r4"></div>
-      <div class="radar-pulse p1"></div>
-      <div class="radar-pulse p2"></div>
-    </div>
+    <div class="radar-ring r1"></div>
+    <div class="radar-ring r2"></div>
+    <div class="radar-ring r3"></div>
+    <div class="radar-ring r4"></div>
+    <div class="radar-ring r5"></div>
+    <div class="radar-ring r6"></div>
+    <div class="radar-pulse"></div>
 
-    <div class="stage-header" id="stageHeader">
+    <div class="stage-header">
       <div id="queuedBannerSlot"></div>
       <div class="stage-hint" id="stageHint"></div>
     </div>
-
     <div class="peers-arena" id="peersArena"></div>
     <div id="transferIslandSlot"></div>
 
     <div class="self-node">
-      <div class="self-orb" id="selfOrb">
-        <img id="selfArt" src="/assets/devices/pc-workstation.svg" alt="" />
-        <span class="self-online-dot"></span>
-      </div>
-      <div class="self-label-pill" id="selfNameBtn">
-        <span id="selfNameText">Beam</span>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-      </div>
+      <button class="self-orb" id="selfOrb"><img id="selfArt" src="/assets/devices/desktop.png" alt="" /></button>
+      <button class="self-name bidi-auto" id="selfNameBtn"></button>
+      <button class="self-visible" id="btnVisible" aria-haspopup="menu">
+        <span id="selfVisibleText"></span>
+        <svg class="icon" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
+      </button>
+      <div id="menuSlot"></div>
     </div>
   </main>
 
-  <footer class="bottom-dock">
-    <div class="dock-group">
-      <span class="dock-label" id="lblVisibleTo">Visible to:</span>
-      <div class="segmented" id="segMode">
-        <button class="seg-btn" data-mode="Everyone" id="segEveryone">Everyone</button>
-        <button class="seg-btn" data-mode="Contacts" id="segContacts">Trusted Only</button>
-        <button class="seg-btn" data-mode="Off" id="segOff">Off</button>
-      </div>
-    </div>
-
-    <div class="dock-group">
-      <span class="dock-label" id="lblOnReceive">Incoming:</span>
-      <div class="segmented" id="segAuto">
-        <button class="seg-btn" data-auto="always" id="segAutoAll">Accept All</button>
-        <button class="seg-btn" data-auto="trusted" id="segAutoTrusted">Trusted Devices</button>
-        <button class="seg-btn" data-auto="ask" id="segAutoAsk">Always Ask</button>
-      </div>
-    </div>
-
-    <div class="dock-group">
-      <button class="btn" id="btnOpenDownloads">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        <span id="lblDownloads">Downloads</span>
-      </button>
-      <button class="btn" id="btnQuit">Quit Beam</button>
-    </div>
-  </footer>
+  <div class="corner start">
+    <button class="btn" id="btnTurboQr">
+      <svg class="icon" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M11 18h2"/></svg>
+      <span class="label" id="lblPhone"></span>
+    </button>
+    <button class="btn" id="btnSendUrl">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M10 13.5a4.5 4.5 0 0 0 6.6.3l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4L11.4 6.2"/><path d="M14 10.5a4.5 4.5 0 0 0-6.6-.3l-2.6 2.6a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4"/></svg>
+      <span class="label" id="lblLink"></span>
+    </button>
+  </div>
+  <div class="corner end">
+    <button class="btn btn-primary" id="btnPickFiles"><span class="label" id="lblSendFiles"></span></button>
+  </div>
 </div>
 
 <div id="modalSlot"></div>
@@ -1134,9 +435,8 @@
       cancelled: 'Cancelled',
       cancelTransfer: 'Cancel transfer',
       quit: 'Quit Beam',
-      lanModel: 'Beam · Local network',
+      lanModel: 'On your network',
       codeReceive: 'Does the other screen show the same code?',
-      codeSend: (c) => `Code on both screens: ${c}`,
       newCode: 'New code',
       newCodeToast: 'The old code no longer works',
       qrNote: 'Anyone with this code who is on your Wi-Fi can send you files. Transfers with a phone are not encrypted, so use it on a network you trust.',
@@ -1163,42 +463,23 @@
         wrong_device: 'Another device answered in its place. Nothing was sent',
         file_changed: 'The file changed while it was being sent',
       },
-      brandSub: 'Share files with nearby devices',
-      sendFiles: 'Send Files',
+      sendFiles: 'Send files',
       link: 'Link',
       recent: 'Recent',
-      visibleTo: 'Visible to:',
-      everyone: 'Everyone',
-      trustedOnly: 'Trusted Only',
-      off: 'Off',
-      incoming: 'Incoming:',
-      autoAll: 'Accept All',
-      autoTrusted: 'Trusted Devices',
-      autoAsk: 'Always Ask',
-      downloads: 'Downloads',
+      autoAll: 'Accept all',
+      autoTrusted: 'Trusted',
+      autoAsk: 'Always ask',
       dropVeil: 'Drop files to send via Beam',
-      scanningBle: 'Scanning…',
-      radioReady: (ch) => `AirDrop Ready${ch ? ' · Ch ' + ch : ''}`,
-      radioLanReady: 'Ready on this network',
-      radioChWarn: (ch) => `Wi-Fi Ch ${ch} (Use 6/44/149 for AirDrop)`,
-      radioStarting: 'Starting AirDrop…',
-      selfOff: (n) => `${n} · Receiving Off`,
-      selfOn: (n) => `Discoverable as "${n}"`,
       filesReady: (n) => `${n} files ready to send`,
-      clickDevice: '— click a device to send',
+      clickDevice: 'Click a device to send',
       cancel: 'Cancel',
-      pickTargetHint: 'Choose the device that will receive your files',
-      hintOff: 'Receiving is Off — you can still scan and send files to nearby devices',
-      hintEmpty: (n) => airdropOn()
-        ? `Visible in AirDrop as "${n}" · Share from an iPhone or Mac, or click the radar to scan`
-        : `Visible to computers running Beam as "${n}" · For a phone, use Phone QR`,
-      hintPeers: 'Click a device to send files, drag files onto it, or paste',
-      emptyTitle: 'Ready to share',
+      hintOff: 'Receiving is off. You can still send.',
+      hintPeers: 'Click a device, or drop files on it',
+      emptyTitle: 'Looking for devices',
       emptyDesc: (n) => airdropOn()
-        ? `On your iPhone or Mac, open Share → <strong>AirDrop</strong> and tap <strong>${n}</strong>.<br/>To send from this computer, unlock the other device or click Scan.`
-        : `Open Beam on another computer on this network and it shows up here.<br/>For a phone, scan the QR code. No app needed.`,
-      scanNow: 'Scan again',
-      turboVideoBtn: 'Connect a phone (QR)',
+        ? `On an iPhone, iPad or Mac: Share, <strong>AirDrop</strong>, <strong>${n}</strong>. Another computer with Beam shows up here by itself.`
+        : `Open Beam on another computer on this network and it shows up here. A phone can scan a code instead.`,
+      scanNow: 'Look again',
       waitingAccept: 'Waiting…',
       incomingAsk: 'Incoming…',
       sentOk: 'Sent ✓',
@@ -1218,24 +499,22 @@
       openBtn: 'Open',
       folderBtn: 'In Folder',
       openLinkBtn: 'Open Link',
-      incomingBadge: 'Incoming files',
       wantsToShare: (n, s) => `<span class="bidi-auto">${n}</span> would like to share ${s}`,
-      incomingSub: (m) => 'Saves to Downloads',
       alwaysAcceptFrom: (n) => `The codes match. From now on, accept from <strong class="bidi-auto">${n}</strong> without asking`,
       declineBtn: 'Decline',
-      acceptBtn: 'Accept & Save',
-      qrBadge: 'Phone QR',
+      acceptBtn: 'Accept',
+      qrBadge: 'Phone',
       closeBtn: 'Close',
       qrTitle: 'Send and receive with any phone',
       qrSub: 'Point an iPhone or Android camera at the code. The phone must be on the same Wi-Fi. No app, no account.',
-      stagedHeader: 'Files shared from this computer to phone:',
-      addFilesBtn: '+ Add Files',
-      noStaged: 'No files queued — click "+ Add Files" or drag files here',
+      stagedHeader: 'For the phone to download',
+      addFilesBtn: 'Add files',
+      noStaged: 'No files yet. You can also drop them on this window.',
       stagedAddedToast: 'Ready to download on the phone',
       urlTitle: 'Send a link',
       urlSub: 'The other device shows it with an Open button',
       urlNoPeers: 'No device in range yet.',
-      sendLinkBtn: 'Send Link',
+      sendLinkBtn: 'Send',
       renameTitle: 'Name of this computer',
       renameSub: 'Other devices see this name',
       saveBtn: 'Save',
@@ -1247,14 +526,46 @@
       histTo: (n) => `Sent to <bdi>${n}</bdi>`,
       autoToast: (n) => `Auto-receiving from ${n}…`,
       scanningToast: 'Looking for nearby devices…',
+      codeSendLabel: 'Same code there?',
+      visible: { Everyone: 'Visible to everyone', Contacts: 'Visible to trusted only', Off: 'Not visible' },
+      modes: [['Everyone', 'Everyone', 'Anyone on this network can ask to send'], ['Contacts', 'Trusted only', 'Requests from other computers are declined'], ['Off', 'No one', 'You can still send']],
+      connectPhone: 'Use a phone',
+      savesTo: 'Saves to Downloads',
+      settings: 'Settings',
+      done: 'Done',
+      edit: 'Change',
+      nameRow: 'Name',
+      incomingRow: 'Files that arrive',
+      incomingHelp: { always: 'Everything is saved without asking', trusted: 'Trusted computers send without asking', ask: 'Beam asks every time' },
+      themeRow: 'Appearance',
+      themes: [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']],
+      langRow: 'Language',
+      folderRow: 'Files are saved in',
+      version: (v) => `Version ${v}`,
+      airdropRow: 'AirDrop with Apple devices',
+      airdropState: {
+        off: (r) => r.takes_wifi ? 'Nearby iPhones, iPads and Macs see this computer in AirDrop. This Wi-Fi card can do one thing at a time: while this is on, Wi-Fi is off.' : 'Nearby iPhones, iPads and Macs see this computer in AirDrop.',
+        starting: () => 'Starting…',
+        ready: (r) => r.takes_wifi ? 'On. This computer is in the AirDrop list of nearby Apple devices that are open to everyone. Wi-Fi is off until you switch this off.' : 'On. This computer is in the AirDrop list of nearby Apple devices that are open to everyone.',
+        unsupported: () => 'The Wi-Fi in this computer cannot talk to an iPhone\'s AirDrop.',
+        not_installed: () => 'The part that talks to Apple\'s AirDrop comes with Beam\'s .deb package. This copy was installed another way; the steps for it are on Beam\'s page.',
+        no_wifi: () => 'This Wi-Fi card needs a Wi-Fi connection for AirDrop. Connect first.',
+        wrong_channel: (r) => `Your router is on Wi-Fi channel ${r.wifi_channel}. With this card, AirDrop works only on channel 6, 44 or 149. You can change it in the router's settings.`,
+        trouble: () => 'The radio did not start. Beam keeps trying.',
+      },
+      macRow: 'Show Beam computers in AirDrop',
+      macHelp: 'This Mac\'s own AirDrop will also list Linux and Windows computers with Beam on your network. Finder restarts for a moment.',
+      fromMacRow: 'From a Mac without Beam',
+      fromMacHelp: (n) => `Experimental. Paste this once in Terminal on the Mac, and its AirDrop should list <b>${n}</b> when both are on the same network.`,
+      copy: 'Copy',
+      copied: 'Copied',
     },
     he: {
       cancelled: 'בוטל',
       cancelTransfer: 'ביטול ההעברה',
       quit: 'סגירת Beam',
-      lanModel: 'Beam · רשת מקומית',
+      lanModel: 'ברשת שלך',
       codeReceive: 'גם במסך השני מופיע הקוד הזה?',
-      codeSend: (c) => `הקוד בשני המסכים: ${c}`,
       newCode: 'קוד חדש',
       newCodeToast: 'הקוד הקודם כבר לא עובד',
       qrNote: 'מי שיש לו את הקוד ומחובר ל־Wi-Fi שלך יכול לשלוח אליך קבצים. ההעברה עם טלפון לא מוצפנת, ולכן כדאי להשתמש בה ברשת שסומכים עליה.',
@@ -1281,42 +592,23 @@
         wrong_device: 'מכשיר אחר ענה במקומו. שום דבר לא נשלח',
         file_changed: 'הקובץ השתנה בזמן השליחה',
       },
-      brandSub: 'שיתוף קבצים עם מכשירים קרובים',
-      sendFiles: 'שלח קבצים',
+      sendFiles: 'שליחת קבצים',
       link: 'קישור',
       recent: 'אחרונים',
-      visibleTo: 'גלוי ל:',
-      everyone: 'כולם',
-      trustedOnly: 'מוכרים בלבד',
-      off: 'כבוי',
-      incoming: 'בקבלת קבצים:',
-      autoAll: 'אשר אוטומטית הכל',
-      autoTrusted: 'אוטומטי למוכרים',
-      autoAsk: 'שאל תמיד',
-      downloads: 'הורדות',
-      dropVeil: 'שחרר קבצים לשליחה ב־Beam',
-      scanningBle: 'סורק…',
-      radioReady: (ch) => `AirDrop מוכן${ch ? ' · ערוץ ' + ch : ''}`,
-      radioLanReady: 'מוכן ברשת הזאת',
-      radioChWarn: (ch) => `ערוץ Wi-Fi ${ch} (ל־AirDrop דרוש 6, 44 או 149)`,
-      radioStarting: 'מפעיל AirDrop…',
-      selfOff: (n) => `${n} · קבלה כבויה`,
-      selfOn: (n) => `גלוי בתור "${n}"`,
+      autoAll: 'לקבל הכול',
+      autoTrusted: 'מוכרים',
+      autoAsk: 'לשאול תמיד',
+      dropVeil: 'משחררים את הקבצים כדי לשלוח',
       filesReady: (n) => `${n} קבצים מוכנים לשליחה`,
-      clickDevice: '— לחץ על מכשיר לשליחה',
+      clickDevice: 'לוחצים על מכשיר כדי לשלוח',
       cancel: 'ביטול',
-      pickTargetHint: 'בוחרים את המכשיר שיקבל את הקבצים',
-      hintOff: 'מצב קבלה כבוי — עדיין ניתן לסרוק ולשלוח קבצים למכשירים קרובים',
-      hintEmpty: (n) => airdropOn()
-        ? `המחשב גלוי ב־AirDrop בשם "${n}" · אפשר לשלוח ישר מהאייפון, או ללחוץ על הרדאר לסריקה`
-        : `המחשב גלוי למחשבים עם Beam בשם "${n}" · לטלפון יש QR`,
-      hintPeers: 'לוחצים על מכשיר ובוחרים קבצים, גוררים אליו, או מדביקים',
-      emptyTitle: 'מוכן לשיתוף',
+      hintOff: 'הקבלה כבויה. עדיין אפשר לשלוח.',
+      hintPeers: 'לוחצים על מכשיר, או גוררים אליו קבצים',
+      emptyTitle: 'מחפש מכשירים',
       emptyDesc: (n) => airdropOn()
-        ? `באייפון או במק: שיתוף ← <strong>AirDrop</strong> ← <strong>${n}</strong>.<br/>כדי לשלוח מהמחשב, פותחים את המסך של המכשיר השני או לוחצים על סריקה.`
-        : `פותחים Beam במחשב נוסף באותה רשת והוא מופיע כאן.<br/>לטלפון סורקים את קוד ה־QR, בלי אפליקציה.`,
-      scanNow: 'סריקה חוזרת',
-      turboVideoBtn: 'חיבור טלפון (QR)',
+        ? `באייפון, באייפד או במק: שיתוף, <strong>AirDrop</strong>, <strong>${n}</strong>. מחשב נוסף עם Beam מופיע כאן מעצמו.`
+        : `פותחים Beam במחשב נוסף באותה רשת, והוא מופיע כאן. עם טלפון סורקים קוד.`,
+      scanNow: 'חיפוש חוזר',
       waitingAccept: 'ממתין לאישור…',
       incomingAsk: 'בקשה נכנסת…',
       sentOk: 'נשלח ✓',
@@ -1333,38 +625,69 @@
       toPeer: (n) => `אל <bdi>${n}</bdi>`,
       savedDownloads: 'נשמר בהורדות ✓',
       sentSuccess: 'נשלח בהצלחה ✓',
-      openBtn: 'פתח',
+      openBtn: 'פתיחה',
       folderBtn: 'בתיקייה',
-      openLinkBtn: 'פתח קישור',
-      incomingBadge: 'קבצים נכנסים',
+      openLinkBtn: 'פתיחת הקישור',
       wantsToShare: (n, s) => `<span class="bidi-auto">${n}</span> רוצה לשתף ${s}`,
-      incomingSub: (m) => 'יישמר בתיקיית ההורדות',
       alwaysAcceptFrom: (n) => `הקודים זהים. מעכשיו לקבל מ־<strong class="bidi-auto">${n}</strong> בלי לשאול`,
-      declineBtn: 'דחה',
-      acceptBtn: 'קבל ושמור',
-      qrBadge: 'QR לטלפון',
-      closeBtn: 'סגור',
+      declineBtn: 'דחייה',
+      acceptBtn: 'אישור',
+      qrBadge: 'טלפון',
+      closeBtn: 'סגירה',
       qrTitle: 'שולחים ומקבלים עם כל טלפון',
       qrSub: 'מכוונים את המצלמה של האייפון או האנדרואיד אל הקוד. הטלפון צריך להיות באותה רשת Wi-Fi. בלי אפליקציה ובלי חשבון.',
       stagedHeader: 'קבצים לשיתוף מהמחשב לטלפון:',
-      addFilesBtn: '+ הוסף קבצים',
-      noStaged: 'אין קבצים בתור — לחץ "+ הוסף קבצים" או גרור לכאן',
+      addFilesBtn: 'הוספת קבצים',
+      noStaged: 'עדיין אין כאן קבצים. אפשר גם לגרור אותם לחלון.',
       stagedAddedToast: 'מוכן להורדה בטלפון',
       urlTitle: 'שליחת קישור',
       urlSub: 'במכשיר השני הוא מופיע עם כפתור פתיחה',
       urlNoPeers: 'עדיין אין מכשיר בטווח.',
-      sendLinkBtn: 'שלח קישור',
+      sendLinkBtn: 'שליחה',
       renameTitle: 'שם המחשב',
       renameSub: 'השם שמכשירים אחרים רואים',
-      saveBtn: 'שמור',
+      saveBtn: 'שמירה',
       nameSaved: (n) => `השם עודכן ל־"${n}"`,
       recentTitle: 'העברות אחרונות',
-      clearBtn: 'נקה',
+      clearBtn: 'ניקוי',
       noRecent: 'עדיין אין העברות אחרונות',
       histFrom: (n) => `התקבל מ־<bdi>${n}</bdi>`,
       histTo: (n) => `נשלח אל <bdi>${n}</bdi>`,
       autoToast: (n) => `מקבל אוטומטית מ־${n}…`,
       scanningToast: 'מחפש מכשירים קרובים…',
+      codeSendLabel: 'אותו קוד שם?',
+      visible: { Everyone: 'גלוי לכולם', Contacts: 'גלוי למוכרים בלבד', Off: 'לא גלוי' },
+      modes: [['Everyone', 'כולם', 'כל מי שברשת הזאת יכול לבקש לשלוח'], ['Contacts', 'מוכרים בלבד', 'בקשות ממחשבים אחרים נדחות'], ['Off', 'אף אחד', 'עדיין אפשר לשלוח מכאן']],
+      connectPhone: 'חיבור טלפון',
+      savesTo: 'יישמר בהורדות',
+      settings: 'הגדרות',
+      done: 'סיום',
+      edit: 'שינוי',
+      nameRow: 'שם',
+      incomingRow: 'קבצים שמגיעים',
+      incomingHelp: { always: 'הכול נשמר בלי לשאול', trusted: 'מחשבים מוכרים שולחים בלי לשאול', ask: 'Beam שואל בכל פעם' },
+      themeRow: 'מראה',
+      themes: [['system', 'אוטומטי'], ['light', 'בהיר'], ['dark', 'כהה']],
+      langRow: 'שפה',
+      folderRow: 'הקבצים נשמרים ב־',
+      version: (v) => `גרסה ${v}`,
+      airdropRow: 'AirDrop עם מכשירי Apple',
+      airdropState: {
+        off: (r) => r.takes_wifi ? 'אייפון, אייפד ומק קרובים יראו את המחשב הזה ב־AirDrop. כרטיס ה־Wi-Fi הזה עושה דבר אחד בכל פעם: כשזה דולק, ה־Wi-Fi כבוי.' : 'אייפון, אייפד ומק קרובים יראו את המחשב הזה ב־AirDrop.',
+        starting: () => 'נדלק…',
+        ready: (r) => r.takes_wifi ? 'דולק. המחשב מופיע ב־AirDrop של מכשירי Apple קרובים שפתוחים לכולם. ה־Wi-Fi כבוי עד שמכבים את זה.' : 'דולק. המחשב מופיע ב־AirDrop של מכשירי Apple קרובים שפתוחים לכולם.',
+        unsupported: () => 'ה־Wi-Fi במחשב הזה לא יודע לדבר עם ה־AirDrop של האייפון.',
+        not_installed: () => 'החלק שמדבר עם ה־AirDrop של Apple מגיע עם חבילת ה־deb של Beam. העותק הזה הותקן בדרך אחרת, וההסבר בשבילו נמצא בדף של Beam.',
+        no_wifi: () => 'כרטיס ה־Wi-Fi הזה צריך חיבור Wi-Fi בשביל AirDrop. קודם מתחברים.',
+        wrong_channel: (r) => `הנתב נמצא בערוץ Wi-Fi ${r.wifi_channel}. עם הכרטיס הזה AirDrop עובד רק בערוץ 6, 44 או 149. אפשר לשנות את זה בהגדרות הנתב.`,
+        trouble: () => 'הרדיו לא נדלק. Beam ממשיך לנסות.',
+      },
+      macRow: 'להציג ב־AirDrop מחשבים עם Beam',
+      macHelp: 'ה־AirDrop של המק הזה יראה גם מחשבי Linux ו־Windows עם Beam ברשת שלך. ה־Finder ייסגר וייפתח לרגע.',
+      fromMacRow: 'ממק שאין בו Beam',
+      fromMacHelp: (n) => `ניסיוני. מדביקים את זה פעם אחת ב־Terminal של המק, וה־AirDrop שלו אמור להראות את <b>${n}</b> כששניהם באותה רשת.`,
+      copy: 'העתקה',
+      copied: 'הועתק',
     }
   };
 
@@ -1424,17 +747,12 @@
   }
 
   function deviceArtPath(kind) {
-    switch (kind) {
-      case 'iphone': return '/assets/devices/iphone.svg';
-      case 'ipad': return '/assets/devices/ipad.svg';
-      case 'macbook': return '/assets/devices/macbook.svg';
-      case 'mac': return '/assets/devices/mac.svg';
-      default: return '/assets/devices/pc-workstation.svg';
-    }
+    const known = ['iphone', 'ipad', 'macbook', 'mac'].includes(kind);
+    return `/assets/devices/${known ? kind : 'desktop'}.png`;
   }
 
   function deviceSvg(kind, cls = 'device-art') {
-    return `<img class="${cls}" src="${deviceArtPath(kind)}" alt="${esc(kind)}" />`;
+    return `<img class="${cls}" src="${deviceArtPath(kind)}" alt="" />`;
   }
 
   function showToast(msg) {
@@ -1475,20 +793,17 @@
     return I18N[curLang()];
   }
 
-  function applyThemeAndLang(theme, lang) {
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+  systemDark.onchange = () => renderAll();
+
+  function applyThemeAndLang(choice, lang) {
     const root = document.documentElement;
-    const changed = root.getAttribute('data-theme') !== theme || root.lang !== lang;
-    if (!changed) return;
+    const theme = choice === 'dark' || (choice === 'system' && systemDark.matches) ? 'dark' : 'light';
+    if (root.getAttribute('data-theme') === theme && root.lang === lang) return;
     root.classList.add('no-transitions');
-    root.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+    root.setAttribute('data-theme', theme);
     root.lang = lang;
     root.dir = lang === 'he' ? 'rtl' : 'ltr';
-    const icon = document.getElementById('themeIcon');
-    if (theme === 'dark') {
-      icon.innerHTML = `<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>`;
-    } else {
-      icon.innerHTML = `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>`;
-    }
     void root.offsetHeight;
     requestAnimationFrame(() => root.classList.remove('no-transitions'));
   }
@@ -1570,23 +885,20 @@
 
   function renderStaticChrome() {
     const t = T();
-    document.getElementById('brandSub').textContent = t.brandSub;
-    document.getElementById('lblSendFiles').textContent = t.sendFiles;
-    document.getElementById('lblLink').textContent = t.link;
-    document.getElementById('lblRecent').textContent = t.recent;
-    document.getElementById('btnLang').textContent = curLang() === 'he' ? 'EN' : 'עב';
-    document.getElementById('lblVisibleTo').textContent = t.visibleTo;
-    document.getElementById('segEveryone').textContent = t.everyone;
-    document.getElementById('segContacts').textContent = t.trustedOnly;
-    document.getElementById('segOff').textContent = t.off;
-    document.getElementById('lblOnReceive').textContent = t.incoming;
-    document.getElementById('segAutoAll').textContent = t.autoAll;
-    document.getElementById('segAutoTrusted').textContent = t.autoTrusted;
-    document.getElementById('segAutoAsk').textContent = t.autoAsk;
-    document.getElementById('lblDownloads').textContent = t.downloads;
-    document.getElementById('lblPhone').textContent = t.qrBadge;
-    document.getElementById('btnQuit').textContent = t.quit;
-    document.getElementById('dropVeil').textContent = t.dropVeil;
+    const say = (id, words) => { document.getElementById(id).textContent = words; };
+    say('lblSendFiles', t.sendFiles);
+    say('lblLink', t.link);
+    say('lblRecent', t.recent);
+    say('lblPhone', t.qrBadge);
+    say('dropVeil', t.dropVeil);
+    say('selfNameBtn', snap.me.name);
+    say('selfVisibleText', t.visible[snap.me.mode]);
+    const settings = document.getElementById('btnSettings');
+    settings.title = t.settings;
+    settings.setAttribute('aria-label', t.settings);
+    document.getElementById('selfOrb').title = t.scanNow;
+    document.getElementById('selfNameBtn').title = t.renameTitle;
+    document.getElementById('selfArt').src = deviceArtPath(snap.me.kind);
   }
 
   function renderAll() {
@@ -1594,46 +906,11 @@
     applyThemeAndLang(snap.me.theme, curLang());
     renderStaticChrome();
     const t = T();
-
-    const dot = document.getElementById('radioDot');
-    const rText = document.getElementById('radioText');
-    dot.className = 'status-dot';
-    if (snap.radio.scanning_ble) {
-      dot.classList.add('scanning');
-      rText.textContent = t.scanningBle;
-    } else if (snap.radio.state === 'ready') {
-      dot.classList.add('ready');
-      rText.textContent = t.radioReady(snap.radio.wifi_channel);
-    } else if (snap.radio.state === 'lan_ready' || snap.radio.state === 'offline') {
-      // Beam works without the AirDrop radio, so a missing one is not an error.
-      dot.classList.add('ready');
-      rText.textContent = t.radioLanReady;
-    } else if (snap.radio.state === 'channel_warning') {
-      rText.textContent = t.radioChWarn(snap.radio.wifi_channel);
-    } else {
-      rText.textContent = t.radioStarting;
-    }
-
-    const stage = document.getElementById('radarStage');
-    stage.classList.toggle('mode-off', snap.me.mode === 'Off');
-    document.getElementById('selfArt').src = deviceArtPath(snap.me.kind);
-    document.getElementById('selfNameText').textContent =
-      snap.me.mode === 'Off' ? t.selfOff(snap.me.name) : t.selfOn(snap.me.name);
-
-    document.querySelectorAll('#segMode .seg-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.mode === snap.me.mode);
-    });
-    document.querySelectorAll('#segAuto .seg-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.auto === snap.me.auto_accept);
-    });
+    document.getElementById('radarStage').classList.toggle('mode-off', snap.me.mode === 'Off');
 
     const histBadge = document.getElementById('histBadge');
-    if (snap.history.length > 0) {
-      histBadge.style.display = 'inline-flex';
-      histBadge.textContent = snap.history.length;
-    } else {
-      histBadge.style.display = 'none';
-    }
+    histBadge.hidden = !snap.history.length;
+    histBadge.textContent = snap.history.length;
 
     const qSlot = document.getElementById('queuedBannerSlot');
     const hint = document.getElementById('stageHint');
@@ -1641,19 +918,17 @@
       const label = queuedFiles.length === 1
         ? queuedFiles[0].split(/[\\/]/).pop()
         : t.filesReady(queuedFiles.length);
-      qSlot.innerHTML = `
+      patch(qSlot, `
         <div class="queued-banner">
           <span class="bidi-auto">${esc(label)}</span>
-          <span>${esc(t.clickDevice)}</span>
           <button class="queued-cancel" id="btnClearQueue">${esc(t.cancel)}</button>
-        </div>`;
+        </div>`);
       document.getElementById('btnClearQueue').onclick = () => { queuedFiles = []; renderAll(); };
-      hint.textContent = t.pickTargetHint;
+      hint.textContent = t.clickDevice;
     } else {
       qSlot.innerHTML = '';
       if (snap.me.mode === 'Off') hint.textContent = t.hintOff;
-      else if (snap.peers.length === 0) hint.textContent = t.hintEmpty(snap.me.name);
-      else hint.textContent = t.hintPeers;
+      else hint.textContent = snap.peers.length ? t.hintPeers : '';
     }
 
     renderPeers();
@@ -1663,20 +938,49 @@
     else document.getElementById('drawerSlot').innerHTML = '';
   }
 
+  /** Makes what is inside `el` match `html`, keeping every element that is already there.
+      Rebuilding it on each step of a transfer would start its entrance over and over, so it
+      shook and flickered, and would swallow a click that began on the old copy. */
+  function patch(el, html) {
+    const wanted = document.createElement('template');
+    wanted.innerHTML = html;
+    match(el, wanted.content);
+  }
+  function match(el, wanted) {
+    const same = (a, b) => a && a.nodeName === b.nodeName && a.dataset?.key === b.dataset?.key;
+    const all = [...wanted.childNodes];
+    all.forEach((next, i) => {
+      let now = el.childNodes[i];
+      if (!same(now, next)) {
+        now = next.dataset?.key && [...el.childNodes].slice(i).find(n => same(n, next));
+        el.insertBefore(now || next, el.childNodes[i] || null);
+        if (!now) return;
+      }
+      if (now.nodeType !== Node.ELEMENT_NODE) {
+        if (now.data !== next.data) now.data = next.data;
+        return;
+      }
+      for (const { name } of [...now.attributes]) if (!next.hasAttribute(name)) now.removeAttribute(name);
+      for (const { name, value } of next.attributes) if (now.getAttribute(name) !== value) now.setAttribute(name, value);
+      match(now, next);
+    });
+    while (el.childNodes.length > all.length) el.lastChild.remove();
+  }
+
   function renderPeers() {
     const arena = document.getElementById('peersArena');
     const t = T();
     if (!snap.peers.length) {
       arena.dataset.html = '';
-      arena.innerHTML = `
-        <div class="empty-orbit">
-          <div class="empty-orbit-title">${esc(t.emptyTitle)}</div>
-          <div class="empty-orbit-desc">${t.emptyDesc(esc(snap.me.name))}</div>
-          <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center">
-            <button class="btn btn-subtle" id="btnEmptyScan">${esc(t.scanNow)}</button>
-            <button class="btn" id="btnEmptyQr">${esc(t.turboVideoBtn)}</button>
+      patch(arena, `
+        <div class="empty">
+          <div class="empty-title">${esc(t.emptyTitle)}</div>
+          <div class="empty-desc">${t.emptyDesc(esc(snap.me.name))}</div>
+          <div class="empty-actions">
+            <button class="btn" id="btnEmptyScan">${esc(t.scanNow)}</button>
+            <button class="btn" id="btnEmptyQr">${esc(t.connectPhone)}</button>
           </div>
-        </div>`;
+        </div>`);
       document.getElementById('btnEmptyScan').onclick = () => {
         apiAction({ action: 'scan' }).then(() => showToast(t.scanningToast));
       };
@@ -1684,30 +988,28 @@
       return;
     }
 
-    const circ = 2 * Math.PI * 41;
-    const html = snap.peers.map(p => {
+    const circ = 2 * Math.PI * 56;
+    const middle = (snap.peers.length - 1) / 2;
+    const ring = (part, cls = '') => `<svg class="progress-ring-svg ${cls}" viewBox="0 0 116 116">
+        <circle class="progress-ring-track" cx="58" cy="58" r="56"/>
+        <circle class="progress-ring-bar" cx="58" cy="58" r="56" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - part)}"/>
+      </svg>`;
+    const html = snap.peers.map((p, i) => {
       const tx = snap.transfers.find(tr => tr.peer_id === p.id);
       let pct = 0, ringHtml = '', statusText = p.transport === 'lan' ? t.lanModel : p.model, statusCls = '';
       if (tx) {
         if (tx.status === 'asking') {
           statusText = tx.direction === 'send' ? t.waitingAccept : t.incomingAsk;
           statusCls = 'active';
+          ringHtml = ring(0.2, 'waiting');
         } else if (tx.status === 'transferring') {
           pct = tx.bytes_total > 0 ? Math.min(1, tx.bytes_done / tx.bytes_total) : 0.15;
-          const sp = formatSpeed(tx.speed_bps);
-          statusText = `${Math.round(pct * 100)}%${sp ? ' · ' + sp : ''}`;
+          statusText = `${Math.round(pct * 100)}%`;
           statusCls = 'active tabular';
-          const offset = circ * (1 - pct);
-          ringHtml = `<svg class="progress-ring-svg" viewBox="0 0 90 90">
-            <circle class="progress-ring-track" cx="45" cy="45" r="41"/>
-            <circle class="progress-ring-bar" cx="45" cy="45" r="41" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"/>
-          </svg>`;
+          ringHtml = ring(pct);
         } else if (tx.status === 'completed') {
           statusText = tx.direction === 'send' ? t.sentOk : t.receivedOk;
           statusCls = 'done';
-          ringHtml = `<svg class="progress-ring-svg" viewBox="0 0 90 90">
-            <circle class="progress-ring-bar done" cx="45" cy="45" r="41" stroke-dasharray="${circ}" stroke-dashoffset="0"/>
-          </svg>`;
         } else if (tx.status === 'declined') {
           statusText = t.declined;
           statusCls = 'err';
@@ -1721,22 +1023,21 @@
       }
 
       return `
-        <div class="peer-card " data-peer-id="${esc(p.id)}">
+        <div class="peer-card" data-key="${esc(p.id)}" data-peer-id="${esc(p.id)}" style="--drop:${snap.peers.length > 5 ? 0 : Math.round((i - middle) ** 2 * 13)}px">
           <button class="peer-trust-btn ${p.trusted ? 'trusted' : ''}" ${p.transport === 'lan' ? '' : 'style="display:none"'} data-trust-id="${esc(p.id)}" data-trust-name="${esc(p.name)}" data-trusted="${p.trusted}" title="${esc(p.trusted ? t.trustTipOn : t.trustTipOff)}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="${p.trusted ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 3 5 6v5.2c0 4.4 2.9 7.8 7 9.8 4.1-2 7-5.4 7-9.8V6z"/>${p.trusted ? '<path d="m8.8 12 2.3 2.3 4.2-4.4"/>' : ''}</svg>
           </button>
           <div class="avatar-wrap">
-            ${ringHtml}
             <div class="avatar-circle">${deviceSvg(p.device_kind)}</div>
+            ${ringHtml}
           </div>
           <div class="peer-name bidi-auto">${esc(p.name)}</div>
           <div class="peer-status ${statusCls} bidi-auto">${esc(statusText)}</div>
         </div>`;
     }).join('');
-    // Rebuilding a card under the pointer swallows the click on it.
     if (arena.dataset.html === html) return;
     arena.dataset.html = html;
-    arena.innerHTML = html;
+    patch(arena, html);
 
     arena.querySelectorAll('.peer-trust-btn').forEach(btn => {
       btn.onclick = (e) => {
@@ -1770,6 +1071,7 @@
     const t = T();
     const promptIds = new Set((snap.incoming || []).map(i => i.id));
     const tx = (snap.transfers || []).find(tr => !promptIds.has(tr.id));
+    document.getElementById('radarStage').classList.toggle('has-transfer', Boolean(tx));
     if (!tx) { slot.innerHTML = ''; slot.dataset.html = ''; return; }
 
     const pct = tx.bytes_total > 0 ? Math.min(1, tx.bytes_done / tx.bytes_total) : (tx.status === 'completed' ? 1 : 0.08);
@@ -1782,7 +1084,7 @@
 
     const dirWord = tx.direction === 'receive' ? t.fromPeer(esc(tx.peer_name)) : t.toPeer(esc(tx.peer_name));
     let rightStatus = '';
-    if (tx.status === 'asking') rightStatus = tx.code ? t.codeSend(showCode(tx.code)) : t.waitingAccept;
+    if (tx.status === 'asking') rightStatus = t.waitingAccept;
     else if (tx.status === 'transferring') rightStatus = speed || `${Math.round(pct * 100)}%`;
     else if (tx.status === 'completed') rightStatus = tx.direction === 'receive' ? t.savedDownloads : t.sentSuccess;
     else if (tx.status === 'declined') rightStatus = t.declined;
@@ -1791,35 +1093,35 @@
 
     const thumbInner = tx.thumbnail
       ? `<img src="${tx.thumbnail}" alt="" />`
-      : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+      : `<svg class="icon" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19"/></svg>`;
 
     let actionsHtml = '';
     if ((tx.status === 'transferring' || tx.status === 'asking') && tx.transport !== 'airdrop') {
-      actionsHtml = `<div class="island-actions"><button class="btn" style="height:30px;padding:0 10px;font-size:12px" data-cancel="${esc(tx.id)}" title="${esc(t.cancelTransfer)}">${esc(t.cancel)}</button></div>`;
+      actionsHtml = `<div class="island-actions" data-key="actions"><button class="btn btn-small" data-cancel="${esc(tx.id)}" title="${esc(t.cancelTransfer)}">${esc(t.cancel)}</button></div>`;
     }
     if (tx.status === 'completed' && tx.direction === 'receive') {
       if (tx.saved_paths && tx.saved_paths.length > 0) {
         const firstPath = tx.saved_paths[0];
         actionsHtml = `
-          <div class="island-actions">
-            <button class="btn btn-primary" style="height:30px;padding:0 11px;font-size:12px" data-open-path="${esc(firstPath)}">${esc(t.openBtn)}</button>
-            <button class="btn" style="height:30px;padding:0 10px;font-size:12px" data-reveal-path="${esc(firstPath)}">${esc(t.folderBtn)}</button>
+          <div class="island-actions" data-key="actions">
+            <button class="btn btn-small btn-primary" data-open-path="${esc(firstPath)}">${esc(t.openBtn)}</button>
+            <button class="btn btn-small" data-reveal-path="${esc(firstPath)}">${esc(t.folderBtn)}</button>
           </div>`;
       } else if (tx.urls && tx.urls.length > 0) {
         actionsHtml = `
-          <div class="island-actions">
-            <button class="btn btn-primary" style="height:30px;padding:0 11px;font-size:12px" data-open-path="${esc(tx.urls[0])}">${esc(t.openLinkBtn)}</button>
+          <div class="island-actions" data-key="actions">
+            <button class="btn btn-small btn-primary" data-open-path="${esc(tx.urls[0])}">${esc(t.openLinkBtn)}</button>
           </div>`;
       }
     }
 
     const html = `
-      <div class="transfer-island">
+      <div class="transfer-island" data-key="${esc(tx.id)}">
         <div class="island-thumb">${thumbInner}</div>
         <div class="island-body">
           <div class="island-top">
             <div class="island-title bidi-auto">${esc(tx.status === 'transferring' && tx.current_file ? tx.current_file : tx.summary)}</div>
-            <div class="island-speed tabular ${tx.status === 'completed' ? 'done' : ''}" dir="ltr">${esc(rightStatus)}</div>
+            <div class="island-speed tabular ${tx.status === 'completed' ? 'done' : ['failed', 'declined'].includes(tx.status) ? 'err' : ''}"><bdi>${esc(rightStatus)}</bdi></div>
           </div>
           <div class="progress-track">
             <div class="progress-fill ${tx.status === 'completed' ? 'done' : ''}" style="transform:scaleX(${pct.toFixed(4)})"></div>
@@ -1829,23 +1131,96 @@
             <span><bdi dir="ltr">${tx.bytes_total > 0 ? `${formatBytes(tx.bytes_done)} / ${formatBytes(tx.bytes_total)}` : ''}</bdi>${etaText ? ` · ${esc(etaText)}` : ''}</span>
           </div>
         </div>
+        ${tx.status === 'asking' && tx.direction === 'send' && tx.code ? `<div class="island-code" data-key="code"><small>${esc(t.codeSendLabel)}</small><b class="tabular" dir="ltr">${esc(showCode(tx.code))}</b></div>` : ''}
         ${actionsHtml}
       </div>`;
     if (slot.dataset.html === html) return;
-    const old = slot.querySelector('[data-cancel]');
     slot.dataset.html = html;
-    slot.innerHTML = html;
-    // Progress redraws the bar ten times a second. Keep the same Cancel button through it,
-    // or a click that starts on one copy ends on another and is lost.
-    const fresh = slot.querySelector('[data-cancel]');
-    if (old && fresh && old.dataset.cancel === fresh.dataset.cancel) fresh.replaceWith(old);
-    else if (fresh) fresh.onclick = () => apiAction({ action: 'cancel_transfer', id: fresh.dataset.cancel }).catch(() => {});
+    patch(slot, html);
+    slot.querySelectorAll('[data-cancel]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'cancel_transfer', id: b.dataset.cancel }).catch(() => {});
+    });
 
     slot.querySelectorAll('[data-open-path]').forEach(b => {
       b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath }).catch(() => {});
     });
     slot.querySelectorAll('[data-reveal-path]').forEach(b => {
       b.onclick = () => apiAction({ action: 'reveal_path', path: b.dataset.revealPath }).catch(() => {});
+    });
+  }
+
+  // Makes a Mac's AirDrop look on the ordinary network too.
+  const MAC_COMMAND = 'defaults write com.apple.NetworkBrowser BrowseAllInterfaces -bool true; killall Finder sharingd';
+
+  function settingsHtml() {
+    const t = T();
+    const me = snap.me;
+    const row = (title, help, control = '') => `
+      <div class="row"><div class="row-text">${esc(title)}${help ? `<small>${help}</small>` : ''}</div>${control}</div>`;
+    const pick = (setting, options, now) => `<div class="segmented">${options.map(([value, label]) =>
+      `<button class="seg-btn ${value === now ? 'active' : ''}" data-set="${setting}" data-value="${value}">${esc(label)}</button>`).join('')}</div>`;
+    const flip = (on) => `<button class="switch" role="switch" aria-checked="${on}" data-airdrop="${!on}"></button>`;
+
+    let airdrop = '';
+    if (me.platform === 'macos') airdrop = row(t.macRow, esc(t.macHelp), flip(Boolean(me.airdrop)));
+    if (me.platform === 'linux' && t.airdropState[snap.radio.state]) {
+      airdrop = row(t.airdropRow, esc(t.airdropState[snap.radio.state](snap.radio)), me.airdrop === null ? '' : flip(me.airdrop));
+    }
+    if (me.platform !== 'macos') {
+      airdrop += row(t.fromMacRow, t.fromMacHelp(esc(me.name)), `<button class="btn btn-small" id="btnCopyCommand">${esc(t.copy)}</button>`)
+        + `<div class="command"><code dir="ltr">${esc(MAC_COMMAND)}</code></div>`;
+    }
+
+    return `
+      <div class="sheet-head">
+        <div class="offer-title">${esc(t.settings)}</div>
+        <button class="btn btn-small" id="btnCloseModal">${esc(t.done)}</button>
+      </div>
+      <div class="group">
+        ${row(t.nameRow, `<span class="bidi-auto">${esc(me.name)}</span>`, `<button class="btn btn-small" id="btnRename">${esc(t.edit)}</button>`)}
+        ${row(t.incomingRow, esc(t.incomingHelp[me.auto_accept]), pick('auto_accept', [['ask', t.autoAsk], ['trusted', t.autoTrusted], ['always', t.autoAll]], me.auto_accept))}
+        ${row(t.folderRow, `<bdi dir="ltr">${esc(me.download_dir)}</bdi>`, `<button class="btn btn-small" id="btnOpenDownloads">${esc(t.openBtn)}</button>`)}
+      </div>
+      <div class="group">${airdrop}</div>
+      <div class="group">
+        ${row(t.themeRow, '', pick('theme', t.themes, me.theme))}
+        ${row(t.langRow, '', pick('language', [['en', 'English'], ['he', 'עברית']], curLang()))}
+      </div>
+      <div class="sheet-head">
+        <span class="note">${esc(t.version(me.version))}</span>
+        <button class="btn btn-small" id="btnQuit">${esc(t.quit)}</button>
+      </div>`;
+  }
+
+  function bindSettings() {
+    const on = (id, act) => { const el = document.getElementById(id); if (el) el.onclick = act; };
+    on('btnCloseModal', () => { activeModal = null; renderModals(); });
+    on('btnRename', () => { activeModal = 'rename'; renderModals(); });
+    on('btnOpenDownloads', () => apiAction({ action: 'open_downloads' }).catch(() => {}));
+    on('btnCopyCommand', () => navigator.clipboard.writeText(MAC_COMMAND).then(() => showToast(T().copied)).catch(() => {}));
+    on('btnQuit', () => {
+      if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'quit' }));
+      apiAction({ action: 'quit' }).then(() => window.close()).catch(() => {});
+    });
+    document.querySelectorAll('[data-set]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'set_settings', [b.dataset.set]: b.dataset.value }).catch(() => {});
+    });
+    document.querySelectorAll('[data-airdrop]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'set_settings', airdrop: b.dataset.airdrop === 'true' }).catch(() => {});
+    });
+  }
+
+  let menuOpen = false;
+  function renderMenu() {
+    const slot = document.getElementById('menuSlot');
+    if (!menuOpen) { slot.innerHTML = ''; return; }
+    patch(slot, `<div class="menu" role="menu">${T().modes.map(([mode, label, help]) => `
+      <button role="menuitemradio" aria-checked="${snap.me.mode === mode}" data-mode="${mode}">
+        <svg class="icon tick" viewBox="0 0 24 24" style="width:15px"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+        <span>${esc(label)}</span><small>${esc(help)}</small>
+      </button>`).join('')}</div>`);
+    slot.querySelectorAll('button').forEach(b => {
+      b.onclick = () => { menuOpen = false; renderMenu(); apiAction({ action: 'set_settings', mode: b.dataset.mode }).catch(() => {}); };
     });
   }
 
@@ -1858,10 +1233,6 @@
       const inc = snap.incoming[0];
       if (shownPromptId === inc.id && document.getElementById('incomingSheetCard')) return;
       shownPromptId = inc.id;
-      const previewHtml = inc.thumbnail
-        ? `<img src="${inc.thumbnail}" alt="Preview" />`
-        : `<div class="offer-preview-fallback">${deviceSvg(inc.device_kind)}<span style="font-size:12.5px;font-weight:600">${esc(inc.summary)}</span></div>`;
-
       const rowsHtml = inc.urls && inc.urls.length
         ? inc.urls.map(u => `<div class="offer-file-row"><span class="offer-file-name bidi-auto">${esc(u)}</span></div>`).join('')
         : (inc.files || []).map(f => `
@@ -1873,14 +1244,15 @@
       slot.innerHTML = `
         <div class="scrim">
           <div class="glass-sheet" id="incomingSheetCard">
-            <div class="offer-header">
-              <span class="offer-badge">${esc(t.incomingBadge)}</span>
-              <span class="offer-timer tabular" dir="ltr">${inc.total_bytes > 0 ? formatBytes(inc.total_bytes) : ''}</span>
+            <div class="offer-from">
+              <div class="avatar-circle">${deviceSvg(inc.device_kind)}</div>
+              <div>
+                <div class="offer-title">${t.wantsToShare(esc(inc.sender_name), esc(inc.summary))}</div>
+                <div class="offer-sub">${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi> · ` : ''}${esc(t.savesTo)}</div>
+              </div>
             </div>
-            <div class="offer-preview-box">${previewHtml}</div>
-            <div class="offer-title">${t.wantsToShare(esc(inc.sender_name), esc(inc.summary))}</div>
-            <div class="offer-sub">${esc(t.incomingSub(inc.sender_model))}</div>
-            <div class="offer-files-list">${rowsHtml}</div>
+            ${inc.thumbnail ? `<div class="offer-preview-box"><img src="${inc.thumbnail}" alt="" /></div>` : ''}
+            ${inc.thumbnail && inc.files.length === 1 ? '' : `<div class="offer-files-list">${rowsHtml}</div>`}
             ${inc.code ? `
             <div class="pair-code-box">
               <span>${esc(t.codeReceive)}</span>
@@ -1930,22 +1302,19 @@
       slot.innerHTML = `
         <div class="scrim" id="modalScrim">
           <div class="glass-sheet" id="qrModalCard" data-url="${esc(snap.me.turbo_url)}" data-lang="${curLang()}">
-            <div class="offer-header">
-              <span class="offer-badge">${t.qrBadge}</span>
-              <span style="display:flex;gap:6px">
-                <button class="btn" style="height:28px;padding:0 10px" id="btnNewCode">${esc(t.newCode)}</button>
-                <button class="btn" style="height:28px;padding:0 10px" id="btnCloseModal">${esc(t.closeBtn)}</button>
-              </span>
+            <div class="sheet-head">
+              <div class="offer-title">${esc(t.qrTitle)}</div>
+              <button class="btn btn-small" id="btnCloseModal">${esc(t.closeBtn)}</button>
             </div>
-            <div class="offer-title" style="text-align:center">${esc(t.qrTitle)}</div>
-            <div class="offer-sub" style="text-align:center">${esc(t.qrSub)}</div>
+            <div class="offer-sub">${esc(t.qrSub)}</div>
             <div class="qr-frame">${qrSvg}</div>
-            <div class="offer-sub" style="text-align:center">${esc(snap.me.mode === 'Off' ? t.qrOff : t.qrNote)}</div>
-            <div style="text-align:center;font-size:11.5px;color:var(--beam-ink-tertiary)" class="qr-url-label tabular" dir="ltr">${esc(snap.me.turbo_url)}</div>
+            <div class="note qr-url-label tabular" style="text-align:center;user-select:text;overflow-wrap:anywhere" dir="ltr">${esc(snap.me.turbo_url)}</div>
+            <div class="note">${esc(snap.me.mode === 'Off' ? t.qrOff : t.qrNote)}
+              <a href="#" id="btnNewCode" style="color:var(--accent)">${esc(t.newCode)}</a></div>
             <div style="display:flex;flex-direction:column;gap:8px">
-              <div style="display:flex;align-items:center;justify-content:space-between">
-                <span style="font-size:12.5px;font-weight:650">${esc(t.stagedHeader)}</span>
-                <button class="btn btn-subtle" style="height:28px;font-size:12px" id="btnAddStaged">${esc(t.addFilesBtn)}</button>
+              <div class="sheet-head">
+                <span style="font-weight:600">${esc(t.stagedHeader)}</span>
+                <button class="btn btn-small" id="btnAddStaged">${esc(t.addFilesBtn)}</button>
               </div>
               <div class="offer-files-list" id="qrStagedList">${renderStagedRows()}</div>
             </div>
@@ -1954,14 +1323,14 @@
       document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
       document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
       document.getElementById('btnAddStaged').onclick = () => pickLocalFiles(true);
-      document.getElementById('btnNewCode').onclick = () => apiAction({ action: 'renew_turbo' }).then(() => showToast(T().newCodeToast)).catch(() => {});
+      document.getElementById('btnNewCode').onclick = (e) => { e.preventDefault(); apiAction({ action: 'renew_turbo' }).then(() => showToast(T().newCodeToast)).catch(() => {}); };
       bindStagedRemove();
       return;
     }
 
     if (activeModal === 'url' && snap) {
       if (document.getElementById('urlModalCard')) return;
-      const peerOpts = snap.peers.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.model)})</option>`).join('');
+      const peerOpts = snap.peers.map(p => `<option value="${esc(p.id)}">${esc(p.name)} </option>`).join('');
       slot.innerHTML = `
         <div class="scrim" id="modalScrim">
           <div class="glass-sheet" id="urlModalCard">
@@ -1970,7 +1339,7 @@
             <input class="text-input" id="inpUrl" type="url" placeholder="https://..." dir="ltr" />
             ${snap.peers.length > 0
               ? `<select class="text-input" id="selUrlPeer">${peerOpts}</select>`
-              : `<div style="font-size:12.5px;color:var(--beam-amber)">${esc(t.urlNoPeers)}</div>`}
+              : `<div style="font-size:12.5px;color:var(--ink-3)">${esc(t.urlNoPeers)}</div>`}
             <div class="sheet-actions">
               <button class="btn" id="btnCloseModal">${esc(t.cancel)}</button>
               <button class="btn btn-primary" id="btnConfirmUrl" ${snap.peers.length === 0 ? 'disabled' : ''}>${esc(t.sendLinkBtn)}</button>
@@ -1990,6 +1359,20 @@
         renderModals();
         apiAction({ action: 'send', peer_id: pid, urls: [normalized] }).catch(() => {});
       };
+      return;
+    }
+
+    if (activeModal === 'settings' && snap) {
+      const html = settingsHtml();
+      if (slot.dataset.settings === html && document.getElementById('settingsCard')) return;
+      const card = document.getElementById('settingsCard');
+      slot.dataset.settings = html;
+      if (card) card.innerHTML = html;
+      else {
+        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" id="settingsCard">${html}</div></div>`;
+        document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
+      }
+      bindSettings();
       return;
     }
 
@@ -2027,14 +1410,14 @@
   function renderStagedRows() {
     const t = T();
     if (!snap || !snap.staged || !snap.staged.length) {
-      return `<div style="font-size:12px;color:var(--beam-ink-tertiary);text-align:center;padding:8px">${esc(t.noStaged)}</div>`;
+      return `<div style="font-size:12px;color:var(--ink-3);text-align:center;padding:8px">${esc(t.noStaged)}</div>`;
     }
     return snap.staged.map(f => `
       <div class="offer-file-row">
         <span class="offer-file-name bidi-auto">${esc(f.name)}</span>
         <span style="display:flex;align-items:center;gap:6px">
           <span class="offer-file-size tabular" dir="ltr">${formatBytes(f.size)}</span>
-          <button class="btn" style="height:22px;padding:0 7px;font-size:11px" data-rm-staged="${esc(f.id)}">✕</button>
+          <button class="btn btn-quiet btn-small" style="width:24px;height:24px;padding:0" data-rm-staged="${esc(f.id)}" aria-label="${esc(t.cancel)}"><svg class="icon" style="width:13px" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
         </span>
       </div>`).join('');
   }
@@ -2050,7 +1433,7 @@
     const t = T();
     const items = (snap && snap.history) || [];
     const listHtml = items.length === 0
-      ? `<div style="text-align:center;color:var(--beam-ink-tertiary);font-size:13px;margin-top:40px">${esc(t.noRecent)}</div>`
+      ? `<div style="text-align:center;color:var(--ink-3);font-size:13px;margin-top:40px">${esc(t.noRecent)}</div>`
       : items.map(h => {
           const thumbHtml = h.thumbnail ? `<img src="${h.thumbnail}" alt="" />` : deviceSvg(h.device_kind);
           const dirHtml = h.direction === 'receive' ? t.histFrom(esc(h.peer_name)) : t.histTo(esc(h.peer_name));
@@ -2065,25 +1448,25 @@
                 <div class="hist-meta tabular">${dirHtml}${sizeHtml}</div>
               </div>
               <div class="hist-btns">
-                ${target ? `<button class="btn" style="height:28px;padding:0 9px;font-size:11.5px" data-open-path="${esc(target)}">${esc(t.openBtn)}</button>` : ''}
-                ${isFile ? `<button class="btn" style="height:28px;padding:0 8px;font-size:11.5px" data-reveal-path="${esc(target)}">📁</button>` : ''}
+                ${target ? `<button class="btn btn-small" data-open-path="${esc(target)}">${esc(t.openBtn)}</button>` : ''}
+                ${isFile ? `<button class="btn btn-small btn-round" style="width:28px" data-reveal-path="${esc(target)}" title="${esc(t.folderBtn)}" aria-label="${esc(t.folderBtn)}"><svg class="icon" style="width:15px" viewBox="0 0 24 24"><path d="M3.5 18V6.5a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/></svg></button>` : ''}
               </div>
             </div>`;
         }).join('');
 
-    slot.innerHTML = `
+    patch(slot, `
       <div class="drawer-scrim" id="drawerScrim">
         <aside class="history-drawer">
           <div class="drawer-head">
             <span class="drawer-title">${esc(t.recentTitle)}</span>
             <div style="display:flex;gap:6px">
-              ${items.length ? `<button class="btn" style="height:28px;padding:0 10px;font-size:11.5px" id="btnClearHist">${esc(t.clearBtn)}</button>` : ''}
-              <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px" id="btnCloseDrawer">${esc(t.closeBtn)}</button>
+              ${items.length ? `<button class="btn btn-small btn-quiet" id="btnClearHist">${esc(t.clearBtn)}</button>` : ''}
+              <button class="btn btn-small" id="btnCloseDrawer">${esc(t.closeBtn)}</button>
             </div>
           </div>
           <div class="drawer-list">${listHtml}</div>
         </aside>
-      </div>`;
+      </div>`);
 
     document.getElementById('btnCloseDrawer').onclick = () => { drawerOpen = false; slot.innerHTML = ''; };
     document.getElementById('drawerScrim').onclick = (e) => { if (e.target.id === 'drawerScrim') { drawerOpen = false; slot.innerHTML = ''; } };
@@ -2098,40 +1481,22 @@
     });
   }
 
-  document.getElementById('radioPill').onclick = () => apiAction({ action: 'scan' }).then(() => showToast(T().scanningToast));
   document.getElementById('selfOrb').onclick = () => apiAction({ action: 'scan' }).then(() => showToast(T().scanningToast));
   document.getElementById('selfNameBtn').onclick = () => { activeModal = 'rename'; renderModals(); };
   document.getElementById('btnPickFiles').onclick = () => pickLocalFiles(false);
   document.getElementById('btnSendUrl').onclick = () => { activeModal = 'url'; renderModals(); };
   document.getElementById('btnTurboQr').onclick = () => { activeModal = 'qr'; renderModals(); };
   document.getElementById('btnHistory').onclick = () => { drawerOpen = !drawerOpen; renderAll(); };
-  document.getElementById('btnQuit').onclick = () => {
-    if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'quit' }));
-    apiAction({ action: 'quit' }).then(() => window.close()).catch(() => {});
-  };
-  document.getElementById('btnOpenDownloads').onclick = () => apiAction({ action: 'open_downloads' });
-  document.getElementById('btnLang').onclick = () => {
-    const next = curLang() === 'he' ? 'en' : 'he';
-    apiAction({ action: 'set_settings', language: next });
-  };
-  document.getElementById('btnTheme').onclick = () => {
-    if (!snap) return;
-    const next = snap.me.theme === 'dark' ? 'light' : 'dark';
-    apiAction({ action: 'set_settings', theme: next });
-  };
-
-  document.querySelectorAll('#segMode .seg-btn').forEach(btn => {
-    btn.onclick = () => apiAction({ action: 'set_settings', mode: btn.dataset.mode });
-  });
-  document.querySelectorAll('#segAuto .seg-btn').forEach(btn => {
-    btn.onclick = () => apiAction({ action: 'set_settings', auto_accept: btn.dataset.auto });
-  });
+  document.getElementById('btnSettings').onclick = () => { activeModal = 'settings'; renderModals(); };
+  document.getElementById('btnVisible').onclick = (e) => { e.stopPropagation(); menuOpen = !menuOpen; renderMenu(); };
+  document.addEventListener('click', (e) => { if (menuOpen && !e.target.closest('.menu')) { menuOpen = false; renderMenu(); } });
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (snap && snap.incoming && snap.incoming.length > 0) {
         apiAction({ action: 'answer_incoming', id: snap.incoming[0].id, accept: false }).catch(() => {});
-      } else if (activeModal) { activeModal = null; renderModals(); }
+      } else if (menuOpen) { menuOpen = false; renderMenu(); }
+      else if (activeModal) { activeModal = null; renderModals(); }
       else if (drawerOpen) { drawerOpen = false; renderAll(); }
       else if (queuedFiles.length) { queuedFiles = []; renderAll(); }
     } else if (e.key === 'Enter' && snap && snap.incoming && snap.incoming.length > 0) {
@@ -2150,12 +1515,19 @@
     if (!hasNativeWindow() && e.clipboardData?.files.length) uploadBrowserFiles(e.clipboardData.files, 'send', hoveredPeerId);
   });
 
+  // Shows which device the files would go to.
+  function aim(target) {
+    const card = target?.closest?.('.peer-card');
+    document.querySelectorAll('.peer-card').forEach(c => c.classList.toggle('drop-target', c === card));
+  }
+
   let dragDepth = 0;
   window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; document.getElementById('dropVeil').style.display = 'flex'; });
-  window.addEventListener('dragover', (e) => { e.preventDefault(); });
-  window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.getElementById('dropVeil').style.display = 'none'; });
+  window.addEventListener('dragover', (e) => { e.preventDefault(); aim(e.target); });
+  window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) { document.getElementById('dropVeil').style.display = 'none'; aim(null); } });
   window.addEventListener('drop', async (e) => {
     e.preventDefault();
+    aim(null);
     dragDepth = 0;
     document.getElementById('dropVeil').style.display = 'none';
     if (!hasNativeWindow() && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {

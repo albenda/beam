@@ -63,7 +63,28 @@ struct Beacon {
     #[serde(default)]
     kind: String,
     port: u16,
+    /// Asks for announcements straight to this address. iOS keeps broadcasts from apps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    direct: bool,
 }
+
+/// A device found through Bonjour, the only way an iPhone may look around.
+#[derive(Deserialize)]
+pub struct Service {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub kind: String,
+    /// Where it takes files.
+    pub port: u16,
+    /// Where it listens for announcements.
+    #[serde(default = "discovery_port")]
+    pub udp: u16,
+    pub ips: Vec<Ipv4Addr>,
+}
+
+/// Phones don't broadcast; they announce themselves to each device that Bonjour found.
+const PHONE: bool = cfg!(target_os = "ios");
 
 #[derive(Serialize, Deserialize, Clone)]
 struct FileInfo {
@@ -93,7 +114,7 @@ enum Msg {
     Done,
 }
 
-fn discovery_port() -> u16 {
+pub(crate) fn discovery_port() -> u16 {
     std::env::var("BEAM_DISCOVERY_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
@@ -125,11 +146,16 @@ pub fn start(state: SharedState, mut shutdown: tokio::sync::watch::Receiver<bool
         let Ok(local_addr) = listener.local_addr() else {
             return;
         };
+        state.lock().lan_port = local_addr.port();
+        state.broadcast_state();
         tokio::spawn(run_discovery(state.clone(), local_addr.port(), shutdown.clone()));
 
         loop {
             tokio::select! {
-                _ = shutdown.changed() => return,
+                _ = shutdown.changed() => {
+                    state.lock().lan_port = 0;
+                    return;
+                }
                 accepted = listener.accept() => match accepted {
                     Ok((stream, _)) => {
                         let (st, acc) = (state.clone(), acceptor.clone());
@@ -153,6 +179,8 @@ async fn run_discovery(
     mut shutdown: tokio::sync::watch::Receiver<bool>,
 ) {
     let udp_port = discovery_port();
+    #[cfg(not(target_os = "ios"))]
+    let mut bonjour = crate::bonjour::Advert::new();
     let sock = match make_broadcast_udp(udp_port).and_then(UdpSocket::from_std) {
         Ok(s) => s,
         Err(e) => {
@@ -168,18 +196,22 @@ async fn run_discovery(
             _ = shutdown.changed() => {
                 // Say goodbye, so that others drop us at once.
                 announce(&state, &sock, udp_port, 0).await;
+                #[cfg(not(target_os = "ios"))]
+                bonjour.stop();
                 return;
             }
             _ = tick.tick() => {
                 let off = state.lock().mode == DiscoverMode::Off;
                 announce(&state, &sock, udp_port, if off { 0 } else { tcp_port }).await;
+                #[cfg(not(target_os = "ios"))]
+                bonjour.update(&state, if off { 0 } else { tcp_port });
                 state.housekeeping();
             }
             recv = sock.recv_from(&mut buf) => {
                 // Windows reports an earlier send's failure here; that isn't fatal.
                 let Ok((n, from)) = recv else { continue };
                 if let Ok(b) = serde_json::from_slice::<Beacon>(&buf[..n])
-                    && note_beacon(&state, b, from.ip())
+                    && note_beacon(&state, b, from)
                 {
                     state.broadcast_state();
                 }
@@ -189,25 +221,36 @@ async fn run_discovery(
 }
 
 async fn announce(state: &SharedState, sock: &UdpSocket, udp_port: u16, tcp_port: u16) {
-    let beacon = {
+    let (beacon, direct) = {
         let s = state.lock();
-        Beacon {
+        let mut direct: Vec<SocketAddr> = s.peers.values().filter_map(|p| p.direct_addr).collect();
+        direct.extend(s.found.values().flatten());
+        direct.sort();
+        direct.dedup();
+        let beacon = Beacon {
             app: APP_TAG.into(),
             id: s.my_id.clone(),
             name: s.device_name.clone(),
             kind: own_kind().into(),
             port: tcp_port,
-        }
+            direct: PHONE,
+        };
+        (beacon, direct)
     };
     if let Ok(bytes) = serde_json::to_vec(&beacon) {
-        for ip in net::broadcast_targets() {
-            let _ = sock.send_to(&bytes, SocketAddr::new(IpAddr::V4(ip), udp_port)).await;
+        if !PHONE {
+            for ip in net::broadcast_targets() {
+                let _ = sock.send_to(&bytes, SocketAddr::new(IpAddr::V4(ip), udp_port)).await;
+            }
+        }
+        for to in direct {
+            let _ = sock.send_to(&bytes, to).await;
         }
     }
 }
 
 /// Records what a broadcast claims. Returns whether the screen should change.
-fn note_beacon(state: &SharedState, b: Beacon, from: IpAddr) -> bool {
+fn note_beacon(state: &SharedState, b: Beacon, from: SocketAddr) -> bool {
     if b.app != APP_TAG || !identity::is_fingerprint(&b.id) {
         return false;
     }
@@ -229,7 +272,7 @@ fn note_beacon(state: &SharedState, b: Beacon, from: IpAddr) -> bool {
         PeerEndpoint {
             trusted,
             device_kind: match b.kind.as_str() {
-                "mac" | "macbook" => b.kind.clone(),
+                "mac" | "macbook" | "iphone" | "ipad" => b.kind.clone(),
                 _ => classify_device(&name, "").into(),
             },
             id: key,
@@ -241,10 +284,53 @@ fn note_beacon(state: &SharedState, b: Beacon, from: IpAddr) -> bool {
             airdrop_addr: None,
             airdrop_mac: None,
             airdrop_flags: 0,
-            lan_addr: Some(SocketAddr::new(from, b.port)),
+            lan_addr: Some(SocketAddr::new(from.ip(), b.port)),
+            direct_addr: b.direct.then_some(from),
         },
     );
     old.is_none_or(|o| o.name != name)
+}
+
+/// Shows a device that Bonjour found, and keeps announcing us to it. From then on it is
+/// treated like any other: its own announcements keep it on screen.
+pub fn found(state: &SharedState, service: Service) {
+    let Some(ip) = service.ips.first() else { return };
+    let from = SocketAddr::new(IpAddr::V4(*ip), service.udp);
+    if service.id == state.lock().my_id || !identity::is_fingerprint(&service.id) {
+        return;
+    }
+    let addrs = service.ips.iter().take(8).map(|ip| SocketAddr::new(IpAddr::V4(*ip), service.udp));
+    {
+        let mut s = state.lock();
+        if s.found.len() < MAX_PEERS {
+            s.found.insert(service.id.clone(), addrs.collect());
+        }
+    }
+    let known = state.lock().peers.contains_key(&format!("lan:{}", service.id));
+    let beacon = Beacon {
+        app: APP_TAG.into(),
+        id: service.id,
+        name: service.name,
+        kind: service.kind,
+        port: service.port,
+        direct: false,
+    };
+    // An address that announcements already come from is known to work, so keep that one.
+    if !known && note_beacon(state, beacon, from) {
+        state.broadcast_state();
+    }
+}
+
+/// Bonjour says that the device is gone.
+pub fn lost(state: &SharedState, id: &str) {
+    let gone = {
+        let mut s = state.lock();
+        s.found.remove(id);
+        s.peers.remove(&format!("lan:{id}")).is_some()
+    };
+    if gone {
+        state.broadcast_state();
+    }
 }
 
 fn make_broadcast_udp(port: u16) -> io::Result<std::net::UdpSocket> {

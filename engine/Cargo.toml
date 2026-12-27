@@ -1,11 +1,15 @@
 [package]
 name = "beam-engine"
-version = "3.0.0"
+version = "3.1.0"
 edition = "2024"
 license = "MIT"
 description = "Encrypted local file sharing between Linux, Windows, macOS and any phone"
 repository = "https://github.com/albenda/beam"
 publish = false
+
+[lib]
+name = "beam_engine"
+path = "src/lib.rs"
 
 [[bin]]
 name = "beam-engine"
@@ -14,7 +18,7 @@ path = "src/main.rs"
 [dependencies]
 dirs = "6"
 getrandom = "0.3"
-if-addrs = "0.13"
+if-addrs = { version = "0.15", features = ["link-local"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -29,20 +33,23 @@ url = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-util = { version = "0.3", default-features = false }
-nix = { version = "0.31", default-features = false, features = ["hostname", "net", "signal", "user"] }
-owly-airdrop = { path = "../vendor/owly-airdrop", features = ["mdns"] }
 owly-awdl = { path = "../vendor/owly-awdl" }
 owly-radio = { path = "../vendor/owly-radio" }
 owlyd = { path = "../vendor/owlyd" }
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "6.9", default-features = false, features = ["tokio", "proxy", "service"] }
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+owly-airdrop = { path = "../vendor/owly-airdrop", features = ["mdns"] }
+mdns-sd = { version = "0.23", default-features = false }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-opener = { version = "0.8", features = ["reveal"] }
+opener = "0.8"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 xattr = "1"
 
 [dev-dependencies]
+mdns-sd = { version = "0.23", default-features = false }
 tempfile = "3"
 
 [build-dependencies]

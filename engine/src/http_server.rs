@@ -16,7 +16,7 @@ use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::airdrop_engine::AirDropHandle;
+use crate::airdrop::AirDropHandle;
 use crate::embedded_assets;
 use crate::files::{self, PartFile};
 use crate::identity;
@@ -55,6 +55,8 @@ enum UiAction {
         theme: Option<String>,
         #[serde(default)]
         language: Option<String>,
+        #[serde(default)]
+        airdrop: Option<bool>,
     },
     ToggleTrust {
         key: String,
@@ -583,15 +585,7 @@ async fn handle_action(
             accept,
             trust_sender,
         } => {
-            let pending = { state.lock().incoming.remove(&id) };
-            if let Some(mut p) = pending {
-                if accept && trust_sender && p.view.can_trust {
-                    state.trust_device(&p.view.sender_key, &p.view.sender_name, true);
-                }
-                if let Some(reply) = p.reply.take() {
-                    let _ = reply.send(accept);
-                }
-                state.broadcast_state();
+            if state.answer(&id, accept, trust_sender) {
                 Ok("ok".into())
             } else {
                 Err("prompt_gone".into())
@@ -621,37 +615,12 @@ async fn handle_action(
             auto_accept,
             theme,
             language,
+            airdrop: airdrop_on,
         } => {
-            let mut need_reload = false;
-            {
-                let mut s = state.lock();
-                if let Some(n) = name.as_deref().and_then(clean_label)
-                    && s.device_name != n
-                {
-                    s.device_name = n;
-                    need_reload = true;
-                }
-                if let Some(m) = mode
-                    && s.mode != m
-                {
-                    s.mode = m;
-                    need_reload = true;
-                }
-                if let Some(aa) = auto_accept {
-                    s.auto_accept = aa;
-                }
-                if let Some(th) = theme.filter(|t| matches!(t.as_str(), "light" | "dark")) {
-                    s.theme = th;
-                }
-                if let Some(lang) = language.filter(|l| matches!(l.as_str(), "en" | "he")) {
-                    s.language = lang;
-                }
+            state.change_settings(name.as_deref(), mode, auto_accept, theme, language);
+            if let Some(on) = airdrop_on {
+                airdrop.switch(on).await?;
             }
-            state.save_config();
-            if need_reload {
-                state.reload_receiver.notify_one();
-            }
-            state.broadcast_state();
             Ok("ok".into())
         }
         UiAction::ToggleTrust { key, name, trusted } => {
@@ -698,22 +667,11 @@ async fn handle_action(
             Ok("ok".into())
         }
         UiAction::ClearHistory => {
-            {
-                state.lock().history.clear();
-            }
-            state.save_history();
-            state.broadcast_state();
+            state.clear_history();
             Ok("ok".into())
         }
         UiAction::CancelTransfer { id } => {
-            let signal = state.lock().cancels.get(&id).cloned();
-            match signal {
-                Some(n) => {
-                    n.notify_one();
-                    Ok("ok".into())
-                }
-                None => Err("transfer_gone".into()),
-            }
+            if state.cancel(&id) { Ok("ok".into()) } else { Err("transfer_gone".into()) }
         }
         UiAction::RenewTurbo => {
             state.renew_turbo();
@@ -777,7 +735,7 @@ fn open_system_target(target: &str) {
 }
 
 /// Starts a helper program and collects it when it ends, so none stays behind as a zombie.
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(target_os = "windows"))]
 fn spawn_and_forget(cmd: &mut std::process::Command) {
     if let Ok(mut child) = cmd.spawn() {
         std::thread::spawn(move || child.wait());
@@ -785,8 +743,16 @@ fn spawn_and_forget(cmd: &mut std::process::Command) {
 }
 
 fn reveal_in_file_manager(path: &Path) {
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
-    let _ = opener::reveal(path);
+    #[cfg(target_os = "macos")]
+    spawn_and_forget(std::process::Command::new("/usr/bin/open").arg("-R").arg(path));
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer wants the quotes around the path alone. A Windows path can't hold one.
+        let _ = std::process::Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{}\"", path.display()))
+            .spawn();
+    }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         if let Ok(abs) = std::path::absolute(path)

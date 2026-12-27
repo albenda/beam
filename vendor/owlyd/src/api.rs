@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use owly_radio::radio::Announce;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant as OwnedValue, Variant as Value};
 
 pub const NAME: &str = "io.github.t4t5.Owly";
 pub const PATH: &str = "/io/github/t4t5/Owly";
@@ -65,8 +65,8 @@ pub trait Radio {
 /// A connection to the bus owlyd is on: the system bus, or `address`.
 pub async fn connect(address: Option<&str>) -> zbus::Result<zbus::Connection> {
     let builder = match address {
-        Some(a) => zbus::connection::Builder::address(a)?,
-        None => zbus::connection::Builder::system()?,
+        Some(a) => zbus::connection::Builder::address(a),
+        None => zbus::connection::Builder::system(),
     };
     builder.build().await
 }

@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 use std::net::{SocketAddr, SocketAddrV6};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Notify, broadcast, oneshot};
+use tokio::sync::{Notify, broadcast, oneshot, watch};
 
 use crate::identity::{self, Identity};
 use crate::net;
@@ -43,6 +43,8 @@ pub struct SavedConfig {
     pub theme: Option<String>,
     #[serde(default)]
     pub language: Option<String>,
+    #[serde(default)]
+    pub airdrop: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -100,6 +102,9 @@ pub struct PeerEndpoint {
     pub airdrop_flags: u32,
     #[serde(skip)]
     pub lan_addr: Option<SocketAddr>,
+    /// Where to announce ourselves to a device that can't hear broadcasts, like an iPhone.
+    #[serde(skip)]
+    pub direct_addr: Option<SocketAddr>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -157,27 +162,18 @@ pub struct StagedFile {
     pub path: PathBuf,
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// The radio that talks to Apple's AirDrop without a network, which exists on Linux only.
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct RadioStatus {
-    pub state: String, // "ready" | "starting" | "channel_warning" | "offline"
+    /// `none` (not on this system), `off`, `starting`, `ready`, `unsupported` (this Wi-Fi
+    /// card can't), `not_installed`, `no_wifi`, `wrong_channel` or `trouble`.
+    pub state: &'static str,
+    /// What the radio itself says about it, in English.
     pub detail: String,
-    pub interface: String,
-    pub wifi_ssid: String,
+    /// While the radio is on, this card can't also be connected to Wi-Fi.
+    pub takes_wifi: bool,
     pub wifi_channel: String,
     pub scanning_ble: bool,
-}
-
-impl Default for RadioStatus {
-    fn default() -> Self {
-        Self {
-            state: "starting".into(),
-            detail: "Starting AirDrop radio…".into(),
-            interface: "awdl0".into(),
-            wifi_ssid: String::new(),
-            wifi_channel: String::new(),
-            scanning_ble: false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -206,9 +202,16 @@ pub struct MeView {
     pub lan_ip: String,
     pub turbo_url: String,
     pub turbo_port: u16,
+    /// Where other computers and phones reach us, or 0 while we aren't listening.
+    pub lan_port: u16,
+    /// Linux: the AirDrop radio is switched on. Mac: its own AirDrop shows computers with
+    /// Beam. `None` where there is nothing to switch.
+    pub airdrop: Option<bool>,
 }
 
 pub struct InnerState {
+    /// What the person chose for `MeView::airdrop`, or on a Mac what the system has.
+    pub airdrop: Option<bool>,
     pub my_id: String,
     pub device_name: String,
     pub mode: DiscoverMode,
@@ -219,6 +222,7 @@ pub struct InnerState {
     pub download_dir: PathBuf,
     pub lan_ip: String,
     pub turbo_port: u16,
+    pub lan_port: u16,
     pub turbo_token: String,
     /// The secret that the app window shows to use the local API.
     pub ui_token: String,
@@ -227,10 +231,27 @@ pub struct InnerState {
     pub cancels: HashMap<String, Arc<Notify>>,
     pub radio: RadioStatus,
     pub peers: HashMap<String, PeerEndpoint>,
+    /// Devices that Bonjour found, by id, and where to announce ourselves to each.
+    pub found: HashMap<String, Vec<SocketAddr>>,
     pub incoming: HashMap<String, PendingIncoming>,
     pub transfers: Vec<TransferView>,
     pub history: Vec<HistoryEntry>,
     pub staged: Vec<StagedFile>,
+}
+
+impl InnerState {
+    fn airdrop_switch(&self) -> Option<bool> {
+        match self.radio.state {
+            "none" | "unsupported" | "not_installed" if !cfg!(target_os = "macos") => None,
+            // Cutting the Wi-Fi is for the person to choose.
+            _ if cfg!(target_os = "linux") => Some(self.airdrop_wanted()),
+            _ => self.airdrop,
+        }
+    }
+
+    pub fn airdrop_wanted(&self) -> bool {
+        self.airdrop.unwrap_or(!self.radio.takes_wifi)
+    }
 }
 
 impl InnerState {
@@ -248,7 +269,8 @@ pub struct SharedState {
     inner: Arc<Mutex<InnerState>>,
     pub identity: Arc<Identity>,
     pub events_tx: broadcast::Sender<String>,
-    pub reload_receiver: Arc<Notify>,
+    /// Changes when the name or the visibility does.
+    pub reload: Arc<watch::Sender<u64>>,
     pub scan_trigger: Arc<Notify>,
     pub quit: Arc<Notify>,
 }
@@ -275,8 +297,35 @@ pub fn classify_device(name: &str, model: &str) -> &'static str {
     }
 }
 
-/// What this computer is: "mac", "macbook" (a Mac with a battery) or "desktop".
+/// What only the app around the engine knows. On a computer everything has a usual place;
+/// an iPhone app is told its folders, and its kind, by the system.
+pub struct Setup {
+    pub config_dir: PathBuf,
+    pub download_dir: PathBuf,
+    pub kind: &'static str,
+}
+
+static SETUP: OnceLock<Setup> = OnceLock::new();
+
+/// Call once, before [`SharedState::load`]. A second call changes nothing.
+pub fn set_up(setup: Setup) {
+    let _ = SETUP.set(setup);
+}
+
+/// What this device is: "mac", "macbook" (a Mac with a battery), "desktop", "iphone" or "ipad".
 pub fn own_kind() -> &'static str {
+    if let Some(s) = SETUP.get() {
+        return s.kind;
+    }
+    // Lets ios/test.sh and the pictures in docs/ show more than one sort of computer.
+    #[cfg(debug_assertions)]
+    if let Ok(kind) = std::env::var("BEAM_KIND") {
+        return match kind.as_str() {
+            "macbook" => "macbook",
+            "mac" => "mac",
+            _ => "desktop",
+        };
+    }
     #[cfg(target_os = "macos")]
     {
         static KIND: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
@@ -390,6 +439,9 @@ pub fn summarize_files(files: &[FileOfferItem], urls: &[String], lang: &str) -> 
 }
 
 pub fn config_dir() -> PathBuf {
+    if let Some(s) = SETUP.get() {
+        return s.config_dir.clone();
+    }
     std::env::var_os("BEAM_CONFIG_DIR")
         .map(PathBuf::from)
         .or_else(|| dirs::config_dir().map(|d| d.join("Beam")))
@@ -400,8 +452,13 @@ fn config_path() -> PathBuf {
     config_dir().join("config.json")
 }
 
+/// Whether everything belongs in one folder, not in the system's usual places.
+fn one_folder() -> bool {
+    SETUP.get().is_some() || std::env::var_os("BEAM_CONFIG_DIR").is_some()
+}
+
 fn history_path() -> PathBuf {
-    if std::env::var_os("BEAM_CONFIG_DIR").is_some() {
+    if one_folder() {
         return config_dir().join("history.json");
     }
     dirs::state_dir()
@@ -414,7 +471,7 @@ fn history_path() -> PathBuf {
 /// Where files wait when the window hands them over as an upload rather than a path. Kept
 /// out of the shared temporary folder, where other users of the computer could look.
 pub fn spool_dir() -> PathBuf {
-    if std::env::var_os("BEAM_CONFIG_DIR").is_some() {
+    if one_folder() {
         return config_dir().join("outbox");
     }
     dirs::cache_dir()
@@ -456,6 +513,13 @@ pub fn random_hex(bytes_len: usize) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+fn read_history() -> Vec<HistoryEntry> {
+    std::fs::read_to_string(history_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
 impl SharedState {
     pub fn lock(&self) -> MutexGuard<'_, InnerState> {
         // One failed connection must not take the whole app down with it.
@@ -481,24 +545,23 @@ impl SharedState {
             .unwrap_or_else(computer_name);
         let mode = cfg.mode.unwrap_or(DiscoverMode::Everyone);
         let auto_accept = cfg.auto_accept.unwrap_or(AutoAcceptMode::Trusted);
-        let theme = cfg.theme.unwrap_or_else(|| "light".into());
+        let theme = cfg.theme.unwrap_or_else(|| "system".into());
         // Default language is English ("en") for open-source users; local config overrides (e.g. "he")
         let language = cfg
             .language
             .filter(|l| matches!(l.as_str(), "en" | "he"))
             .unwrap_or_else(|| "en".into());
 
-        let download_dir = std::env::var_os("BEAM_DOWNLOADS")
-            .map(PathBuf::from)
+        let download_dir = SETUP
+            .get()
+            .map(|s| s.download_dir.clone())
+            .or_else(|| std::env::var_os("BEAM_DOWNLOADS").map(PathBuf::from))
             .or_else(dirs::download_dir)
             .or_else(dirs::home_dir)
             .unwrap_or_else(|| PathBuf::from("."));
         let _ = std::fs::create_dir_all(&download_dir);
 
-        let history: Vec<HistoryEntry> = std::fs::read_to_string(history_path())
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let history = read_history();
 
         // Nothing is queued when the app starts, so whatever is still here is left over.
         let _ = std::fs::remove_dir_all(spool_dir());
@@ -518,12 +581,15 @@ impl SharedState {
                 download_dir,
                 lan_ip,
                 turbo_port,
+                lan_port: 0,
                 turbo_token: random_hex(16),
                 ui_token: random_hex(32),
                 turbo_used: Instant::now(),
                 cancels: HashMap::new(),
-                radio: RadioStatus::default(),
+                radio: RadioStatus { state: "none", ..RadioStatus::default() },
+                airdrop: cfg.airdrop,
                 peers: HashMap::new(),
+                found: HashMap::new(),
                 incoming: HashMap::new(),
                 transfers: Vec::new(),
                 history,
@@ -531,7 +597,7 @@ impl SharedState {
             })),
             identity,
             events_tx,
-            reload_receiver: Arc::new(Notify::new()),
+            reload: Arc::new(watch::Sender::new(0)),
             scan_trigger: Arc::new(Notify::new()),
             quit: Arc::new(Notify::new()),
         };
@@ -545,8 +611,6 @@ impl SharedState {
         s.device_name = "Beam Studio".into();
         s.lan_ip = "192.168.1.42".into();
         s.turbo_token = "beam2026qr".into();
-        s.radio.state = "lan_ready".into();
-        s.radio.scanning_ble = false;
 
         let demo_peers = [
             ("demo-mbp", "MacBook Pro", "Beam", "macbook", "lan", true),
@@ -573,6 +637,7 @@ impl SharedState {
                     airdrop_mac: None,
                     airdrop_flags: 0,
                     lan_addr: None,
+                    direct_addr: None,
                 },
             );
         }
@@ -613,6 +678,7 @@ impl SharedState {
                 auto_accept: Some(s.auto_accept),
                 theme: Some(s.theme.clone()),
                 language: Some(s.language.clone()),
+                airdrop: s.airdrop,
             }
         };
         if let Ok(json) = serde_json::to_string_pretty(&cfg) {
@@ -643,6 +709,10 @@ impl SharedState {
         });
 
         let mut peers: Vec<PeerEndpoint> = s.peers.values().cloned().collect();
+        // A computer with both Beam and AirDrop is shown once, the way that proves who it is.
+        let beams: Vec<String> =
+            peers.iter().filter(|p| p.transport == "lan").map(|p| p.name.clone()).collect();
+        peers.retain(|p| p.transport == "lan" || !beams.contains(&p.name));
         for p in &mut peers {
             p.trusted = s.contacts.contains_key(&p.id);
         }
@@ -676,6 +746,8 @@ impl SharedState {
                 lan_ip: s.lan_ip.clone(),
                 turbo_url,
                 turbo_port: s.turbo_port,
+                lan_port: s.lan_port,
+                airdrop: s.airdrop_switch(),
             },
             radio: s.radio.clone(),
             peers,
@@ -723,6 +795,88 @@ impl SharedState {
         self.save_config();
         self.broadcast_state();
         true
+    }
+
+    /// Picks up what another part of the same app saved: on an iPhone, the share menu runs
+    /// as a separate program.
+    pub fn reload_history(&self) {
+        let history = read_history();
+        self.lock().history = history;
+        self.broadcast_state();
+    }
+
+    pub fn clear_history(&self) {
+        self.lock().history.clear();
+        self.save_history();
+        self.broadcast_state();
+    }
+
+    /// Answers a request on screen. Returns false if it is no longer there.
+    pub fn answer(&self, id: &str, accept: bool, trust_sender: bool) -> bool {
+        let Some(mut p) = self.lock().incoming.remove(id) else {
+            return false;
+        };
+        if accept && trust_sender && p.view.can_trust {
+            self.trust_device(&p.view.sender_key, &p.view.sender_name, true);
+        }
+        if let Some(reply) = p.reply.take() {
+            let _ = reply.send(accept);
+        }
+        self.broadcast_state();
+        true
+    }
+
+    /// Stops a transfer. Returns false if it already ended.
+    pub fn cancel(&self, id: &str) -> bool {
+        let signal = self.lock().cancels.get(id).cloned();
+        signal.map(|n| n.notify_one()).is_some()
+    }
+
+    pub fn change_settings(
+        &self,
+        name: Option<&str>,
+        mode: Option<DiscoverMode>,
+        auto_accept: Option<AutoAcceptMode>,
+        theme: Option<String>,
+        language: Option<String>,
+    ) {
+        let mut announce = false;
+        {
+            let mut s = self.lock();
+            if let Some(n) = name.and_then(clean_label)
+                && s.device_name != n
+            {
+                s.device_name = n;
+                announce = true;
+            }
+            if let Some(m) = mode
+                && s.mode != m
+            {
+                s.mode = m;
+                announce = true;
+            }
+            if let Some(a) = auto_accept {
+                s.auto_accept = a;
+            }
+            if let Some(t) = theme.filter(|t| matches!(t.as_str(), "system" | "light" | "dark")) {
+                s.theme = t;
+            }
+            if let Some(l) = language.filter(|l| matches!(l.as_str(), "en" | "he")) {
+                s.language = l;
+            }
+        }
+        self.save_config();
+        if announce {
+            self.reload.send_modify(|n| *n += 1);
+        }
+        self.broadcast_state();
+    }
+
+    pub fn switch_airdrop(&self, on: bool) {
+        self.lock().airdrop = Some(on);
+        self.save_config();
+        self.reload.send_modify(|n| *n += 1);
+        self.broadcast_state();
     }
 
     /// Ends a transfer that is on screen.

@@ -5,7 +5,7 @@ use std::io;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use owly_airdrop::proto::ble::{APPLE_COMPANY_ID, Advert, INTERVAL_MS};
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant as OwnedValue, Variant as Value};
 
 const MANAGER: &str = "org.bluez.LEAdvertisingManager1";
 const ADAPTER: &str = "org.bluez.Adapter1";
@@ -60,8 +60,7 @@ impl BluezAdvertiser {
 async fn find_adapter(conn: &zbus::Connection) -> io::Result<OwnedObjectPath> {
     let objects = zbus::fdo::ObjectManagerProxy::builder(conn)
         .destination("org.bluez")
-        .and_then(|b| b.path("/"))
-        .map_err(io::Error::other)?
+        .path("/")
         .build()
         .await
         .map_err(io::Error::other)?

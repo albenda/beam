@@ -82,7 +82,8 @@ impl Mdns {
         socket.join_multicast_v6(&MDNS_GROUP, self.scope_id)?;
         socket.set_multicast_if_v6(self.scope_id)?;
         socket.set_multicast_hops_v6(255)?;
-        socket.set_multicast_loop_v6(false)?;
+        // Another program on this computer may be looking too.
+        socket.set_multicast_loop_v6(true)?;
         socket.set_nonblocking(true)?;
         UdpSocket::from_std(socket.into())
     }

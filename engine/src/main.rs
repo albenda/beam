@@ -1,29 +1,16 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-#[cfg(target_os = "linux")]
-mod airdrop_engine;
-#[cfg(not(target_os = "linux"))]
-#[path = "airdrop_stub.rs"]
-mod airdrop_engine;
-
-mod base64_util;
-#[cfg(target_os = "linux")]
-mod bluez;
+mod airdrop;
 mod embedded_assets;
-mod files;
 mod http_server;
-mod identity;
-mod lan_engine;
-mod net;
-mod state;
-mod thumb;
 
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 
+use beam_engine::{files, identity, lan_engine, net, state, thumb};
 use tokio::net::TcpListener;
 
-use crate::airdrop_engine::AirDropHandle;
+use crate::airdrop::AirDropHandle;
 use crate::state::SharedState;
 
 fn resolve_project_root() -> PathBuf {

@@ -1,8 +1,8 @@
 <div align="center">
   <img src="assets/beam.svg" width="96" height="96" alt="" />
   <h1>Beam</h1>
-  <p><strong>Send files between your computers and phones, on your own network.</strong><br />
-  Linux, Windows and Mac. Any phone, with no app to install.</p>
+  <p><strong>An alternative to AirDrop for every computer: Linux, Windows and Mac.</strong><br />
+  See the devices around you, tap one, and the file is there. No MacBook needed, no account, no cloud. Free and open source.</p>
   <p>
     <a href="https://github.com/albenda/beam/releases/latest"><img src="https://img.shields.io/github/v/release/albenda/beam?color=007AFF&label=Release" alt="Latest release" /></a>
     <a href="https://github.com/albenda/beam/actions/workflows/ci.yml"><img src="https://github.com/albenda/beam/actions/workflows/ci.yml/badge.svg" alt="Tests" /></a>
@@ -21,7 +21,9 @@
 | **Ubuntu, Debian, Mint** | [Beam-Linux-x86_64.deb](https://github.com/albenda/beam/releases/latest/download/Beam-Linux-x86_64.deb) | `sudo apt install ./Beam-Linux-x86_64.deb` |
 | **Other Linux** | one line, no root | `curl -fsSL https://albenda.github.io/beam/install.sh \| bash` |
 
-The Windows and Mac warnings appear because the files are not signed with a paid certificate.
+The Windows and Mac warnings appear because the files are not signed with a paid certificate, not because
+something was found in them. The code is open, GitHub builds every download from it in public, and each
+change is [scanned for known holes](https://github.com/albenda/beam/actions/workflows/security.yml).
 You can compare a download with `SHA256SUMS.txt` in the release, or [build it yourself](#build-it-yourself).
 
 There is also a single-file Windows program that needs no installation:
@@ -56,19 +58,40 @@ Nothing goes through a server or needs the internet. More in [SECURITY.md](SECUR
 **Version 2 and earlier have a serious hole: a website you visit could make Beam open files.
 Please update.** Version 3 does not connect to version 2, so update all your computers.
 
-## AirDrop on Linux (experimental)
+## Beam and Apple's AirDrop
 
-On Linux, Beam can also appear in the AirDrop list of a nearby iPhone or Mac, thanks to
-[Owly](https://github.com/t4t5/owly). It needs a suitable Wi-Fi card (some Intel, MediaTek and Atheros
-cards) and a system service that runs with extra permissions, so it is not part of the normal
-installation:
+| | AirDrop | Beam |
+| :--- | :--- | :--- |
+| Mac to Mac | Yes | Yes |
+| Windows and Linux computers | No | Yes, all of them with each other and with a Mac |
+| Phones | iPhone, and a few Android phones | Any phone, through its browser |
+| Works without a network | Yes, over Bluetooth and Wi-Fi | No, both devices have to be on the same network |
+| Open source | No | Yes, MIT |
 
-```bash
-git clone https://github.com/albenda/beam.git && cd beam
-./scripts/install-airdrop-linux.sh          # and "remove" to take it out
-```
+### Receiving from an iPhone's or a Mac's own AirDrop (Linux, experimental)
 
-This does not exist on Windows. A Mac already has AirDrop of its own.
+On a Linux computer with a suitable Wi-Fi card, Beam can also show up inside Apple's AirDrop, with nothing
+installed on the iPhone or the Mac. This part comes from [Owly](https://github.com/t4t5/owly) and is in the
+`.deb` package. **Settings** in Beam says whether your card can do it, and has the switch.
+
+| Wi-Fi card | What Owly's users report |
+| :--- | :--- |
+| MediaTek MT7925; Realtek RTL8851BE, RTL8852AE, RTL8852BE, RTL8852CE; Atheros AR9287 | Works, and Wi-Fi stays connected. Your router has to be on channel 6, 44 or 149. |
+| Intel 9260, 9560, AX200, AX201, AX210, AX211, BE200; Realtek RTL8822BE, RTL8922AE | Works, but your Wi-Fi is off while it is on, so it starts switched off. |
+| MediaTek MT7921, MT7922 | Unreliable |
+| Intel 7265, 8260, 8265, 3168; Realtek RTL8821CE; Qualcomm WCN6855, WCN7850; MediaTek MT7927 | Does not work |
+
+[The full list](https://github.com/t4t5/owly#supported-hardware) has the exact models. On the iPhone, choose
+**AirDrop > Everyone for 10 Minutes**. This does not exist on Windows.
+
+From another Linux installation, build it from a clone:
+`./scripts/install-airdrop-linux.sh`, and the same with `remove` to take it out.
+
+### From a Mac's AirDrop to a Windows or Linux computer, over your network (experimental)
+
+A Mac can be told to look for AirDrop on the ordinary network too. Paste the command from Beam's **Settings**
+once in Terminal on that Mac. We have not confirmed it with a real Mac yet, so please
+[tell us](https://github.com/albenda/beam/issues) if it works on yours. An iPhone has no such setting.
 
 ## If something does not work
 
@@ -77,7 +100,7 @@ This does not exist on Windows. A Mac already has AirDrop of its own.
 - **Windows.** The network should be set to *Private*, and Beam allowed in the firewall.
 - **Mac.** Check **System Settings > Privacy & Security > Local Network**.
 - **Linux with a firewall.** Beam uses TCP 28005 (phones) and TCP and UDP 47820 (computers):
-  `sudo ufw allow 28005/tcp && sudo ufw allow 47820`.
+  `sudo ufw allow 28005/tcp && sudo ufw allow 47820`. For Apple's AirDrop, also TCP 8771.
 
 Files are saved in Downloads and never replace a file that is already there. Closing the window leaves
 Beam running so that it can receive; **Quit Beam** stops it.
@@ -97,6 +120,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1    # Window
 | :--- | :--- |
 | `engine/` | The program itself, in Rust: discovery, encrypted transfers, the phone page's server. `cargo test` runs real copies of it against each other. |
 | `ui/` | The window and the phone page |
+| `ios/`, `mobile/` | The iPhone app, in development: the same program inside a native app |
 | `beam-app.py`, `packaging/macos/` | The native windows for Linux and Mac. On Windows, Edge or Chrome shows the window. |
 | `vendor/` | Owly's AirDrop code for Linux |
 
