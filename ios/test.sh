@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the iPhone app in the simulator against two real copies of Beam on this Mac.
-#   ios/test.sh [en|he]     pictures of the screens end up in ios/build/shots
+#   ios/test.sh [en|he]     pictures of the screens end up in ios/build/shots-*
 set -euo pipefail
 cd "$(dirname "$0")"
 LANGUAGE="${1:-en}"

@@ -17,8 +17,9 @@
 | System | File | First start |
 | :--- | :--- | :--- |
 | **Windows** 10, 11 | [Beam-Windows-Setup.exe](https://github.com/albenda/beam/releases/latest/download/Beam-Windows-Setup.exe) | If SmartScreen appears: **More info**, then **Run anyway**. Allow Beam on **private networks**. |
-| **Mac** (macOS 12 or later, Apple silicon and Intel) | [Beam-macOS.dmg](https://github.com/albenda/beam/releases/latest/download/Beam-macOS.dmg) | Drag Beam to Applications and open it. macOS will block it once: go to **System Settings > Privacy & Security** and click **Open Anyway**. Then allow access to devices on your local network. |
-| **Ubuntu, Debian, Mint** | [Beam-Linux-x86_64.deb](https://github.com/albenda/beam/releases/latest/download/Beam-Linux-x86_64.deb) | `sudo apt install ./Beam-Linux-x86_64.deb` |
+| **Mac** (macOS 12 or later, Apple silicon and Intel) | [Beam-macOS.dmg](https://github.com/albenda/beam/releases/latest/download/Beam-macOS.dmg) | Open the file and drag Beam to Applications. The first time you open Beam, macOS stops it once: go to **System Settings > Privacy & Security** and click **Open Anyway**. Then allow access to devices on your local network. |
+| **Ubuntu, Debian, Mint** | [Beam-Linux-x86_64.deb](https://github.com/albenda/beam/releases/latest/download/Beam-Linux-x86_64.deb) | Double-click the file and click **Install**, or `sudo apt install ./Beam-Linux-x86_64.deb` |
+| **Fedora, openSUSE** | [Beam-Linux-x86_64.rpm](https://github.com/albenda/beam/releases/latest/download/Beam-Linux-x86_64.rpm) | Double-click the file and click **Install**, or `sudo dnf install ./Beam-Linux-x86_64.rpm` |
 | **Other Linux** | one line, no root | `curl -fsSL https://albenda.github.io/beam/install.sh \| bash` |
 
 The Windows and Mac warnings appear because the files are not signed with a paid certificate, not because

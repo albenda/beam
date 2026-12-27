@@ -85,6 +85,13 @@ jobs:
           cp target/release/beam-engine beam-app.py LICENSE README.md THIRD_PARTY_NOTICES.md "$DIR/"
           cp -r ui assets scripts "$DIR/"
           tar -C dist -czf "$DIR.tar.gz" Beam-Linux-x86_64
+      - name: Build the .rpm, install it on Fedora and openSUSE and start it
+        run: |
+          sudo apt-get update && sudo apt-get install -y rpm
+          ./packaging/linux/build-rpm.sh
+          START='beam-engine --version && python3 -c "import gi; gi.require_version(\"Gtk\", \"3.0\"); gi.require_version(\"WebKit2\", \"4.1\"); from gi.repository import WebKit2"'
+          docker run --rm -v "$PWD/dist:/dist" fedora:latest sh -c "dnf install -y -q /dist/Beam-Linux-x86_64.rpm && $START"
+          docker run --rm -v "$PWD/dist:/dist" opensuse/tumbleweed sh -c "zypper -nq --no-gpg-checks install --allow-unsigned-rpm /dist/Beam-Linux-x86_64.rpm && $START"
       - name: Install the package and start it
         run: |
           sudo apt-get update
@@ -104,6 +111,7 @@ jobs:
           if-no-files-found: error
           path: |
             dist/Beam-Linux-x86_64.deb
+            dist/Beam-Linux-x86_64.rpm
             dist/Beam-Linux-x86_64.tar.gz
 
   windows:
@@ -134,6 +142,14 @@ jobs:
           $Session = Get-Content "$env:APPDATA\Beam\session.json" | ConvertFrom-Json
           $Page = Invoke-WebRequest $Session.url -SessionVariable s -UseBasicParsing
           if ($Page.Content -notmatch "Beam") { throw "Beam's window did not load" }
+      - name: Install it the way a person does, with pictures of each step
+        shell: pwsh
+        run: packaging\windows\test-setup.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: windows-screens
+          path: dist/screens
       - name: Build the Microsoft Store package, install it and start it
         shell: pwsh
         run: |
@@ -180,14 +196,29 @@ jobs:
   macos:
     name: Package (Mac)
     runs-on: macos-latest
+    env:
+      HAS_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # Only a release is signed, and only once the repository has the certificate.
+      - name: Take the certificate
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_CERTIFICATE == 'true'
+        env:
+          CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY }}
+        run: ./packaging/macos/take-certificate.sh
       - run: ./packaging/macos/build-app.sh
+        env:
+          NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
+      - name: Install it the way a person does, with pictures
+        run: ./packaging/macos/test-dmg.sh
       - name: Start the app and take a picture of it
         run: |
-          open dist/Beam.app
+          open /Applications/Beam.app
           for _ in $(seq 20); do
             [[ -f "$HOME/Library/Application Support/Beam/session.json" ]] && break
             sleep 1
@@ -203,8 +234,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: mac-screen
-          path: dist/screen.png
+          name: mac-screens
+          path: |
+            dist/screen.png
+            dist/screens
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos
