@@ -3,6 +3,9 @@ import QuickLook
 import SwiftUI
 
 struct HomeView: View {
+    /// On an iPad everything keeps to one column in the middle.
+    private static let column: CGFloat = 720
+
     @Environment(Engine.self) private var engine
     @Environment(\.openURL) private var openURL
 
@@ -50,7 +53,7 @@ struct HomeView: View {
                         TransferCard(transfer: now, open: open)
                             .padding(.horizontal, 18)
                             .padding(.bottom, 14)
-                            .frame(maxWidth: 520)
+                            .frame(maxWidth: Self.column)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     actions
@@ -137,6 +140,7 @@ struct HomeView: View {
                             .frame(height: 108)
                             .padding(.horizontal, 18)
                             .padding(.bottom, 24)
+                            .frame(maxWidth: Self.column)
                         note("Looking for devices", "Open Beam on a computer on the same Wi-Fi and it shows up here.") {
                             engine.lookAgain()
                         } label: { Text("Look again") }
@@ -147,7 +151,7 @@ struct HomeView: View {
                         }
                         .padding(.horizontal, 18)
                         .padding(.vertical, 20)
-                        .frame(maxHeight: .infinity, alignment: .top)
+                        .frame(maxWidth: Self.column, maxHeight: .infinity, alignment: .top)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: space.size.height)
@@ -199,6 +203,7 @@ struct HomeView: View {
         .accessibilityIdentifier("visibility")
         .padding(.horizontal, 18)
         .padding(.top, 8)
+        .frame(maxWidth: Self.column)
     }
 
     private var actions: some View {
@@ -209,7 +214,7 @@ struct HomeView: View {
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 10)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: Self.column)
     }
 
     private func action(_ title: LocalizedStringKey, _ symbol: String, _ act: @escaping () -> Void) -> some View {

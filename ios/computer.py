@@ -32,8 +32,8 @@ if len(sys.argv) == 2:  # After a failure: what this computer knows.
 
 shots = pathlib.Path(sys.argv[2])
 wait("the test", (shots / "send-me-a-photo").exists)
-phone = wait("the phone", lambda: next(p for p in [*ask("/api/state")["peers"], None] if not p or p["device_kind"] == "iphone"))
-photo = pathlib.Path(__file__).parent / "Beam/Assets.xcassets/AppIcon.appiconset/icon.png"
+phone = wait("the phone", lambda: next(p for p in [*ask("/api/state")["peers"], None] if not p or p["device_kind"] in ("iphone", "ipad")))
+photo = pathlib.Path(__file__).parent / "sample/Beach.jpg"
 print(ask("/api/action", {"action": "send", "peer_id": phone["id"], "paths": [str(photo.resolve())]}))
 offer = wait("the link", lambda: ask("/api/state")["incoming"])[0]
 assert offer["urls"] == ["https://example.com/hello"], offer
