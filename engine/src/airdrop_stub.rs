@@ -1,4 +1,4 @@
-//! Cross-platform AirDrop handle stub for Windows & non-Linux OSes (where LAN & Turbo Wi-Fi 6 run natively).
+//! Cross-platform AirDrop handle stub for Windows and macOS, where only computer-to-computer and QR transfers run.
 
 use std::path::PathBuf;
 
@@ -14,10 +14,10 @@ impl AirDropHandle {
 
     pub fn start(state: SharedState, _shutdown: tokio::sync::watch::Receiver<bool>) -> Self {
         {
-            let mut s = state.inner.lock().unwrap();
+            let mut s = state.lock();
             s.radio.state = "lan_ready".into();
             s.radio.interface = "lan".into();
-            s.radio.detail = "Beam LAN & Turbo Wi-Fi 6 Active".into();
+            s.radio.detail = "Ready on the local network".into();
         }
         state.broadcast_state();
         Self
@@ -29,6 +29,6 @@ impl AirDropHandle {
         _paths: Vec<PathBuf>,
         _urls: Vec<String>,
     ) -> Result<(), String> {
-        Err("Direct AWDL AirDrop requires Linux with Owly; use Beam LAN or Turbo QR on Windows.".into())
+        Err("airdrop_not_ready".into())
     }
 }

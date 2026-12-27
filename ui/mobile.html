@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="theme-color" content="#F2F5FA" />
-<title>Beam Turbo</title>
+<title>Beam</title>
 <style>
   :root {
     --bg: #F2F5FA;
@@ -126,8 +126,8 @@
   </div>
   <div class="hero">
     <img src="/assets/beam.svg" alt="Beam" />
-    <h1 id="pcTitle">Beam Turbo</h1>
-    <p id="subTitle">Full-speed Wi-Fi 6 direct transfer</p>
+    <h1 id="pcTitle">Beam</h1>
+    <p id="subTitle"></p>
   </div>
 
   <div class="card">
@@ -149,20 +149,24 @@
 (() => {
   const STR = {
     en: {
-      sub: 'Full-speed Wi-Fi 6 direct transfer',
+      sub: 'Straight to the computer, over your own Wi-Fi',
       pick: 'Choose Photos, Videos or Files',
       sending: 'Sending…',
       done: 'Saved to computer Downloads ✓',
       staged: 'Ready to download from computer:',
       dl: 'Download',
+      failed: 'Not sent. Check the connection and try again',
+      expired: 'This code has expired. Scan the one on the computer again',
     },
     he: {
-      sub: 'העברה ישירה במהירות Wi-Fi 6 מלאה',
+      sub: 'ישר למחשב, דרך ה־Wi-Fi שלך',
       pick: 'בחר תמונות, סרטונים או קבצים לשליחה',
       sending: 'שולח…',
       done: 'נשמר בתיקיית ההורדות במחשב ✓',
       staged: 'מוכנים להורדה מהמחשב לטלפון:',
-      dl: 'הורד',
+      dl: 'הורדה',
+      failed: 'לא נשלח. כדאי לבדוק את החיבור ולנסות שוב',
+      expired: 'הקוד פג. סורקים שוב את הקוד שבמחשב',
     }
   };
   let lang = (navigator.language || '').toLowerCase().startsWith('he') ? 'he' : 'en';
@@ -181,6 +185,10 @@
   const basePath = location.pathname.replace(/\/$/, '');
   const input = document.getElementById('fileInput');
   document.getElementById('btnPick').onclick = () => input.click();
+
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const phone = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad'
+    : /Android/.test(navigator.userAgent) ? 'Android' : 'Phone';
 
   function fmt(b) {
     if (!b) return '0 B';
@@ -204,9 +212,9 @@
       const f = files[idx];
       cur.textContent = `(${idx + 1}/${files.length}) ${f.name}`;
       const t0 = performance.now();
-      await new Promise((resolve, reject) => {
+      try { await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', `${basePath}/upload?name=${encodeURIComponent(f.name)}&sender=${encodeURIComponent('iPhone · Turbo Wi-Fi')}`);
+        xhr.open('POST', `${basePath}/upload?name=${encodeURIComponent(f.name)}&sender=${encodeURIComponent(phone)}`);
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) {
             const p = Math.round((e.loaded / e.total) * 100);
@@ -220,7 +228,12 @@
         xhr.onload = () => (xhr.status < 300 ? resolve() : reject());
         xhr.onerror = reject;
         xhr.send(f);
-      });
+      }); } catch (_) {
+        bar.style.background = '#FF3B30';
+        st.textContent = STR[lang].failed;
+        input.value = '';
+        return;
+      }
     }
     bar.style.width = '100%';
     bar.style.background = 'var(--green)';
@@ -232,6 +245,10 @@
   async function pollStaged() {
     try {
       const r = await fetch(`${basePath}/staged`);
+      if (r.status === 403) {
+        document.getElementById('subTitle').textContent = STR[lang].expired;
+        return;
+      }
       const d = await r.json();
       if (d.device_name) document.getElementById('pcTitle').textContent = `Beam · ${d.device_name}`;
       const card = document.getElementById('stagedCard');
@@ -240,7 +257,7 @@
         card.style.display = 'flex';
         list.innerHTML = d.staged.map(f => `
           <a class="file-row" href="${basePath}/download/${encodeURIComponent(f.id)}">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${f.name} (${fmt(f.size)})</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)} (${fmt(f.size)})</span>
             <span class="dl-pill">${STR[lang].dl}</span>
           </a>`).join('');
       } else {

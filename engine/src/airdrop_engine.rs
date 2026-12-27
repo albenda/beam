@@ -134,17 +134,17 @@ impl AirDropHandle {
             }
             let (ssid, channel) = detect_wifi_info();
             {
-                let mut s = self.state.inner.lock().unwrap();
+                let mut s = self.state.lock();
                 s.radio.wifi_ssid = ssid.clone();
                 s.radio.wifi_channel = channel.clone();
                 if !channel.is_empty() && !matches!(channel.as_str(), "6" | "44" | "149") {
                     s.radio.state = "channel_warning".into();
                     s.radio.detail = format!(
-                        "ה־Wi-Fi על ערוץ {channel} (AirDrop ללא ניתוק דורש ערוץ 6, 44 או 149)"
+                        "Wi-Fi is on channel {channel}; AirDrop needs 6, 44 or 149"
                     );
                 } else {
                     s.radio.state = "starting".into();
-                    s.radio.detail = "מחבר רדיו AWDL ל־AirDrop…".into();
+                    s.radio.detail = "Starting the AirDrop radio…".into();
                 }
             }
             self.state.broadcast_state();
@@ -155,17 +155,17 @@ impl AirDropHandle {
                     *self.active_iface.lock().await = None;
                     let (ssid, channel) = detect_wifi_info();
                     {
-                        let mut s = self.state.inner.lock().unwrap();
+                        let mut s = self.state.lock();
                         s.radio.wifi_ssid = ssid;
                         s.radio.wifi_channel = channel.clone();
                         if !channel.is_empty() && !matches!(channel.as_str(), "6" | "44" | "149") {
                             s.radio.state = "channel_warning".into();
                             s.radio.detail = format!(
-                                "ערוץ Wi-Fi נוכחי: {channel}. העבר ל־44/149 או השתמש ב־Turbo Wi-Fi"
+                                "Wi-Fi is on channel {channel}; AirDrop needs 6, 44 or 149"
                             );
                         } else {
                             s.radio.state = "offline".into();
-                            s.radio.detail = format!("AirDrop ממתין לרדיו ({err})");
+                            s.radio.detail = format!("AirDrop is waiting for the radio ({err})");
                         }
                     }
                     self.state.broadcast_state();
@@ -184,10 +184,10 @@ impl AirDropHandle {
     ) -> Result<(), String> {
         let conn = api::connect(None)
             .await
-            .map_err(|e| format!("owlyd לא זמין: {e}"))?;
+            .map_err(|e| format!("owlyd is not available: {e}"))?;
         let radio = RadioProxy::new(&conn)
             .await
-            .map_err(|e| format!("שגיאת D-Bus מול owlyd: {e}"))?;
+            .map_err(|e| format!("D-Bus error talking to owlyd: {e}"))?;
         let mut radio_states = radio
             .receive_radio_state()
             .await
@@ -198,7 +198,7 @@ impl AirDropHandle {
         let link_info = match radio.acquire(0).await {
             Ok((lease_id, dict)) => {
                 owned_lease = Some(lease_id);
-                LinkInfo::from_dict(&dict).ok_or_else(|| "מידע קישור חסר מ־owlyd".to_string())?
+                LinkInfo::from_dict(&dict).ok_or_else(|| "owlyd sent no link details".to_string())?
             }
             Err(e) => {
                 // Check if already up
@@ -216,17 +216,17 @@ impl AirDropHandle {
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        let iface = iface_opt.ok_or_else(|| "ממשק awdl0 לא קיבל כתובת IPv6".to_string())?;
+        let iface = iface_opt.ok_or_else(|| "awdl0 got no IPv6 address".to_string())?;
         *self.active_iface.lock().await = Some(iface.clone());
 
         let (ssid, channel) = detect_wifi_info();
         {
-            let mut s = self.state.inner.lock().unwrap();
+            let mut s = self.state.lock();
             s.radio.state = "ready".into();
             s.radio.interface = iface.name.clone();
             s.radio.wifi_ssid = ssid;
             s.radio.wifi_channel = channel;
-            s.radio.detail = "AirDrop פעיל · גלוי לאייפון ולמק ללא ניתוק Wi-Fi".into();
+            s.radio.detail = "AirDrop is on".into();
         }
         self.state.broadcast_state();
 
@@ -260,7 +260,7 @@ impl AirDropHandle {
                         && args.state == "idle"
                         && owned_lease.is_none_or(|l| args.lease == l)
                     {
-                        break Err(format!("הרדיו נסגר: {}", args.reason));
+                        break Err(format!("radio closed: {}", args.reason));
                     }
                 }
             }
@@ -288,9 +288,9 @@ impl AirDropHandle {
             .lock()
             .await
             .clone()
-            .ok_or_else(|| "רדיו AirDrop עדיין לא מוכן — נסה שוב בעוד רגע או השתמש ב־Turbo Wi-Fi".to_string())?;
+            .ok_or_else(|| "airdrop_not_ready".to_string())?;
 
-        let my_name = { self.state.inner.lock().unwrap().device_name.clone() };
+        let my_name = { self.state.lock().device_name.clone() };
         let payload = if !urls.is_empty() {
             Payload::Urls(urls.clone())
         } else if !paths.is_empty() {
@@ -301,7 +301,7 @@ impl AirDropHandle {
                 .map_err(|e| e.to_string())?;
             Payload::Files(abs)
         } else {
-            return Err("לא נבחרו קבצים לשליחה".into());
+            return Err("nothing_to_send".into());
         };
 
         let file_items: Vec<FileOfferItem> = paths
@@ -312,7 +312,7 @@ impl AirDropHandle {
                 let name = p
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "קובץ".into());
+                    .unwrap_or_else(|| "file".into());
                 FileOfferItem {
                     file_type: tx_proto::uti(&name, is_dir).into(),
                     name,
@@ -336,7 +336,7 @@ impl AirDropHandle {
 
         let transfer_id = format!("tx-{}", random_hex(6));
         {
-            let mut s = self.state.inner.lock().unwrap();
+            let mut s = self.state.lock();
             s.transfers.retain(|t| t.peer_id.as_deref() != Some(&peer.id) || t.status == "transferring");
             s.transfers.insert(
                 0,
@@ -358,6 +358,7 @@ impl AirDropHandle {
                     saved_paths: paths.iter().map(|p| p.display().to_string()).collect(),
                     urls: urls.clone(),
                     error: None,
+                    code: None,
                     started_ms: now_ms(),
                     updated_ms: now_ms(),
                     started_at: Instant::now(),
@@ -460,7 +461,7 @@ impl AirDropHandle {
                     });
                 }
                 Ok(Outcome::Declined) => {
-                    mark_send_end(&state, &transfer_id, "declined", Some("נדחה על ידי המקבל".into()));
+                    mark_send_end(&state, &transfer_id, "declined", None);
                 }
                 Ok(Outcome::Failed(reason)) => {
                     mark_send_end(&state, &transfer_id, "failed", Some(reason));
@@ -477,7 +478,7 @@ impl AirDropHandle {
 
 fn mark_send_end(state: &SharedState, id: &str, status: &str, err: Option<String>) {
     {
-        let mut s = state.inner.lock().unwrap();
+        let mut s = state.lock();
         if let Some(t) = s.transfers.iter_mut().find(|t| t.id == id) {
             t.status = status.into();
             if status == "completed" && t.bytes_total > 0 {
@@ -513,7 +514,7 @@ async fn run_receiver_manager(
             return;
         }
         let (mode, my_name, download_dir) = {
-            let s = state.inner.lock().unwrap();
+            let s = state.lock();
             (s.mode, s.device_name.clone(), s.download_dir.clone())
         };
 
@@ -601,7 +602,7 @@ async fn handle_receiver_event(
         }
         ReceiverEvent::Request(req) => {
             let sender_name = if req.ask.sender_computer_name.trim().is_empty() {
-                "מכשיר Apple קרוב".to_string()
+                "Apple device".to_string()
             } else {
                 req.ask.sender_computer_name.clone()
             };
@@ -625,9 +626,9 @@ async fn handle_receiver_event(
             );
 
             let (mode, auto_accept, trusted) = {
-                let s = state.inner.lock().unwrap();
-                let tr = crate::state::is_trusted(&s.contacts, &sender_key, &sender_name);
-                (s.mode, s.auto_accept, tr)
+                let s = state.lock();
+                // AirDrop gives us a name and nothing that proves it, so nobody is trusted here.
+                (s.mode, s.auto_accept, false)
             };
 
             if mode == DiscoverMode::Off || (mode == DiscoverMode::Contacts && !trusted) {
@@ -661,11 +662,10 @@ async fn handle_receiver_event(
             let tid = format!("rx-{}-{}", req.id, random_hex(3));
             transfer_map.insert(req.id, tid.clone());
 
-            let should_auto = auto_accept == AutoAcceptMode::Always
-                || (auto_accept == AutoAcceptMode::Trusted && trusted);
+            let should_auto = auto_accept == AutoAcceptMode::Always;
 
             {
-                let mut s = state.inner.lock().unwrap();
+                let mut s = state.lock();
                 s.transfers.insert(
                     0,
                     TransferView {
@@ -690,6 +690,7 @@ async fn handle_receiver_event(
                         saved_paths: Vec::new(),
                         urls: urls.clone(),
                         error: None,
+                    code: None,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -727,11 +728,13 @@ async fn handle_receiver_event(
                 created_ms: now_ms(),
                 timeout_secs: 45,
                 trusted,
+                can_trust: false,
+                code: None,
             };
 
             let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
             {
-                let mut s = state.inner.lock().unwrap();
+                let mut s = state.lock();
                 s.incoming.insert(
                     tid.clone(),
                     PendingIncoming {
@@ -755,7 +758,7 @@ async fn handle_receiver_event(
                     }
                     _ => {
                         {
-                            let mut s = st_wait.inner.lock().unwrap();
+                            let mut s = st_wait.lock();
                             s.incoming.remove(&tid_wait);
                             if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid_wait) {
                                 t.status = "declined".into();
@@ -771,11 +774,11 @@ async fn handle_receiver_event(
         ReceiverEvent::Withdrawn { id } => {
             if let Some(tid) = transfer_map.remove(&id) {
                 {
-                    let mut s = state.inner.lock().unwrap();
+                    let mut s = state.lock();
                     s.incoming.remove(&tid);
                     if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
                         t.status = "failed".into();
-                        t.error = Some("הבקשה בוטלה או פג הזמן".into());
+                        t.error = Some("withdrawn".into());
                         t.updated_ms = now_ms();
                     }
                 }
@@ -805,7 +808,7 @@ async fn handle_receiver_event(
         ReceiverEvent::Failed { id, reason } => {
             if let Some(tid) = transfer_map.remove(&id) {
                 {
-                    let mut s = state.inner.lock().unwrap();
+                    let mut s = state.lock();
                     s.incoming.remove(&tid);
                     if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
                         t.status = "failed".into();
@@ -838,7 +841,7 @@ async fn finish_received(
         .sum();
 
     let hist_opt = {
-        let mut s = state.inner.lock().unwrap();
+        let mut s = state.lock();
         s.incoming.remove(tid);
         if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
             t.status = "completed".into();
@@ -894,7 +897,7 @@ fn upsert_airdrop_peer(
     raw_model: String,
     flags: u32,
 ) {
-    let my_name = { state.inner.lock().unwrap().device_name.clone() };
+    let my_name = { state.lock().device_name.clone() };
     if name.eq_ignore_ascii_case(&my_name) || name == "Ubuntu Owly" {
         return;
     }
@@ -902,8 +905,7 @@ fn upsert_airdrop_peer(
     let device_kind = classify_device(&name, &raw_model).to_string();
     let model = human_model(&name, &raw_model);
     let changed = {
-        let mut s = state.inner.lock().unwrap();
-        let trusted = crate::state::is_trusted(&s.contacts, &key, &name);
+        let mut s = state.lock();
         let is_new = !s.peers.contains_key(&key);
         s.peers.insert(
             key.clone(),
@@ -913,7 +915,7 @@ fn upsert_airdrop_peer(
                 model,
                 device_kind,
                 transport: "airdrop".into(),
-                trusted,
+                trusted: false,
                 last_seen_ms: now_ms(),
                 last_seen: Instant::now(),
                 airdrop_addr: Some(addr),
@@ -935,7 +937,7 @@ async fn run_radar_discovery(
     radio: RadioProxy<'static>,
     mut stop: tokio::sync::watch::Receiver<bool>,
 ) {
-    let my_name = { state.inner.lock().unwrap().device_name.clone() };
+    let my_name = { state.lock().device_name.clone() };
     let sid = random_service_id().unwrap_or_else(|_| "beam02".into());
     let Ok(sender) = Sender::new(tx_proto::Config::new(my_name, sid)) else {
         return;
@@ -1011,7 +1013,7 @@ async fn run_radar_discovery(
             if let Some(reg) = bluez::wake_apple_peers().await {
                 ble_guard = Some((reg, Instant::now() + Duration::from_secs(18)));
                 {
-                    state.inner.lock().unwrap().radio.scanning_ble = true;
+                    state.lock().radio.scanning_ble = true;
                 }
                 state.broadcast_state();
             }
@@ -1022,7 +1024,7 @@ async fn run_radar_discovery(
         {
             ble_guard = None;
             {
-                state.inner.lock().unwrap().radio.scanning_ble = false;
+                state.lock().radio.scanning_ble = false;
             }
             state.broadcast_state();
         }
@@ -1035,7 +1037,7 @@ async fn run_radar_discovery(
 
         // Refresh last_seen for already-identified peers whose AWDL MAC is still heard!
         {
-            let mut s = state.inner.lock().unwrap();
+            let mut s = state.lock();
             for p in s.peers.values_mut() {
                 if p.transport == "airdrop"
                     && let Some(mac_str) = &p.airdrop_mac

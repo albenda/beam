@@ -1,13 +1,16 @@
 //! Central reactive state, config persistence, and SSE event broadcasting for Beam.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr, SocketAddrV6};
+use std::net::{SocketAddr, SocketAddrV6};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, broadcast, oneshot};
+
+use crate::identity::{self, Identity};
+use crate::net;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum DiscoverMode {
@@ -28,8 +31,6 @@ pub enum AutoAcceptMode {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SavedConfig {
-    #[serde(default)]
-    pub id: String,
     #[serde(default)]
     pub device_name: Option<String>,
     #[serde(default)]
@@ -68,6 +69,10 @@ pub struct IncomingPromptView {
     pub created_ms: u64,
     pub timeout_secs: u64,
     pub trusted: bool,
+    /// Whether trusting this sender means anything. An AirDrop sender proves only a name.
+    pub can_trust: bool,
+    /// Six digits to compare with the other screen, for a computer that isn't trusted yet.
+    pub code: Option<String>,
 }
 
 pub struct PendingIncoming {
@@ -116,6 +121,7 @@ pub struct TransferView {
     pub saved_paths: Vec<String>,
     pub urls: Vec<String>,
     pub error: Option<String>,
+    pub code: Option<String>,
     pub started_ms: u64,
     pub updated_ms: u64,
     #[serde(skip)]
@@ -187,6 +193,7 @@ pub struct StateSnapshot {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MeView {
+    pub version: &'static str,
     pub id: String,
     pub name: String,
     pub mode: DiscoverMode,
@@ -212,7 +219,11 @@ pub struct InnerState {
     pub lan_ip: String,
     pub turbo_port: u16,
     pub turbo_token: String,
-    pub lan_tcp_port: u16,
+    /// The secret that the app window shows to use the local API.
+    pub ui_token: String,
+    /// When a phone last used the QR link.
+    pub turbo_used: Instant,
+    pub cancels: HashMap<String, Arc<Notify>>,
     pub radio: RadioStatus,
     pub peers: HashMap<String, PeerEndpoint>,
     pub incoming: HashMap<String, PendingIncoming>,
@@ -223,10 +234,12 @@ pub struct InnerState {
 
 #[derive(Clone)]
 pub struct SharedState {
-    pub inner: Arc<Mutex<InnerState>>,
+    inner: Arc<Mutex<InnerState>>,
+    pub identity: Arc<Identity>,
     pub events_tx: broadcast::Sender<String>,
     pub reload_receiver: Arc<Notify>,
     pub scan_trigger: Arc<Notify>,
+    pub quit: Arc<Notify>,
 }
 
 pub fn now_ms() -> u64 {
@@ -277,7 +290,7 @@ pub fn human_model(name: &str, raw_model: &str) -> String {
         "ipad" => "iPad · AirDrop".into(),
         "macbook" => "MacBook · AirDrop".into(),
         "mac" => "Mac · AirDrop".into(),
-        _ => "Beam · Local Network".into(),
+        _ => "AirDrop".into(),
     }
 }
 
@@ -352,17 +365,65 @@ pub fn summarize_files(files: &[FileOfferItem], urls: &[String]) -> String {
     summarize_files_localized(files, urls, "en")
 }
 
+pub fn config_dir() -> PathBuf {
+    std::env::var_os("BEAM_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| dirs::config_dir().map(|d| d.join("Beam")))
+        .unwrap_or_else(|| PathBuf::from(".beam"))
+}
+
 fn config_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join("Beam/config.json")
+    config_dir().join("config.json")
 }
 
 fn history_path() -> PathBuf {
+    if std::env::var_os("BEAM_CONFIG_DIR").is_some() {
+        return config_dir().join("history.json");
+    }
     dirs::state_dir()
         .or_else(dirs::cache_dir)
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join("beam/history.json")
+        .map(|d| d.join("beam"))
+        .unwrap_or_else(config_dir)
+        .join("history.json")
+}
+
+/// Where files wait when the window hands them over as an upload rather than a path. Kept
+/// out of the shared temporary folder, where other users of the computer could look.
+pub fn spool_dir() -> PathBuf {
+    if std::env::var_os("BEAM_CONFIG_DIR").is_some() {
+        return config_dir().join("outbox");
+    }
+    dirs::cache_dir()
+        .map(|d| d.join("beam"))
+        .unwrap_or_else(config_dir)
+        .join("outbox")
+}
+
+/// How the app windows find a running engine: its address and the secret to use it.
+pub fn session_path() -> PathBuf {
+    config_dir().join("session.json")
+}
+
+fn computer_name() -> String {
+    let raw = std::env::var("COMPUTERNAME").ok().filter(|s| !s.is_empty()).or_else(|| {
+        #[cfg(target_os = "macos")]
+        let out = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output();
+        #[cfg(not(target_os = "macos"))]
+        let out = std::process::Command::new("hostname").output();
+        out.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    });
+    clean_label(&raw.unwrap_or_default()).unwrap_or_else(|| "Beam".into())
+}
+
+/// A name from the network, short and on one line. `None` if nothing is left of it.
+pub fn clean_label(raw: &str) -> Option<String> {
+    let s: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        .take(64)
+        .collect();
+    let s = s.trim();
+    (!s.is_empty()).then(|| s.to_string())
 }
 
 pub fn random_hex(bytes_len: usize) -> String {
@@ -371,33 +432,29 @@ pub fn random_hex(bytes_len: usize) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-pub fn detect_lan_ip() -> String {
-    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0")
-        && sock.connect("1.1.1.1:80").is_ok()
-        && let Ok(local) = sock.local_addr()
-        && let IpAddr::V4(v4) = local.ip()
-        && !v4.is_loopback()
-    {
-        return v4.to_string();
-    }
-    "127.0.0.1".into()
-}
-
 impl SharedState {
-    pub fn load(turbo_port: u16) -> Self {
+    pub fn lock(&self) -> MutexGuard<'_, InnerState> {
+        // One failed connection must not take the whole app down with it.
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn load(turbo_port: u16) -> std::io::Result<Self> {
+        let identity = Arc::new(Identity::load_or_generate(&config_dir())?);
         let cfg_file = config_path();
         let mut cfg: SavedConfig = std::fs::read_to_string(&cfg_file)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        if cfg.id.is_empty() {
-            cfg.id = random_hex(8);
-        }
+        // Versions before 3 trusted devices by name, which anyone could copy. Drop those.
+        cfg.contacts.retain(|key, _| {
+            key.strip_prefix("lan:").is_some_and(identity::is_fingerprint)
+        });
         let device_name = cfg
             .device_name
             .clone()
             .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "Beam".into());
+            .filter(|s| s != "Beam")
+            .unwrap_or_else(computer_name);
         let mode = cfg.mode.unwrap_or(DiscoverMode::Everyone);
         let auto_accept = cfg.auto_accept.unwrap_or(AutoAcceptMode::Trusted);
         let theme = cfg.theme.unwrap_or_else(|| "light".into());
@@ -419,13 +476,15 @@ impl SharedState {
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
 
-        let lan_ip = detect_lan_ip();
-        let turbo_token = random_hex(5);
+        // Nothing is queued when the app starts, so whatever is still here is left over.
+        let _ = std::fs::remove_dir_all(spool_dir());
+
+        let lan_ip = net::lan_ip();
         let (events_tx, _) = broadcast::channel(128);
 
         let state = Self {
             inner: Arc::new(Mutex::new(InnerState {
-                my_id: cfg.id,
+                my_id: identity.fingerprint(),
                 device_name,
                 mode,
                 auto_accept,
@@ -435,8 +494,10 @@ impl SharedState {
                 download_dir,
                 lan_ip,
                 turbo_port,
-                turbo_token,
-                lan_tcp_port: 0,
+                turbo_token: random_hex(16),
+                ui_token: random_hex(32),
+                turbo_used: Instant::now(),
+                cancels: HashMap::new(),
                 radio: RadioStatus::default(),
                 peers: HashMap::new(),
                 incoming: HashMap::new(),
@@ -444,16 +505,18 @@ impl SharedState {
                 history,
                 staged: Vec::new(),
             })),
+            identity,
             events_tx,
             reload_receiver: Arc::new(Notify::new()),
             scan_trigger: Arc::new(Notify::new()),
+            quit: Arc::new(Notify::new()),
         };
         state.save_config();
-        state
+        Ok(state)
     }
 
     pub fn seed_demo(&self, lang: &str) {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.lock();
         s.language = lang.to_string();
         s.device_name = "Beam Studio".into();
         s.lan_ip = "192.168.1.42".into();
@@ -467,7 +530,7 @@ impl SharedState {
             ("demo-iphone", "Maya’s iPhone", "iPhone · AirDrop", "iphone", "airdrop", true),
             ("demo-mbp", "MacBook Pro", "MacBook Pro · AirDrop", "macbook", "airdrop", true),
             ("demo-ipad", "Studio iPad Pro", "iPad · AirDrop", "ipad", "airdrop", false),
-            ("demo-pc", "Windows Studio PC", "Beam · Local Network", "desktop", "lan", false),
+            ("demo-pc", "Windows Studio PC", "Beam", "desktop", "lan", false),
         ];
         s.peers.clear();
         for (id, name, model, kind, transport, trusted) in demo_peers {
@@ -510,6 +573,7 @@ impl SharedState {
             saved_paths: Vec::new(),
             urls: Vec::new(),
             error: None,
+            code: None,
             started_ms: now_ms(),
             updated_ms: now_ms(),
             started_at: Instant::now(),
@@ -520,9 +584,8 @@ impl SharedState {
 
     pub fn save_config(&self) {
         let cfg = {
-            let s = self.inner.lock().unwrap();
+            let s = self.lock();
             SavedConfig {
-                id: s.my_id.clone(),
                 device_name: Some(s.device_name.clone()),
                 contacts: s.contacts.clone(),
                 mode: Some(s.mode),
@@ -531,37 +594,25 @@ impl SharedState {
                 language: Some(s.language.clone()),
             }
         };
-        let path = config_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
         if let Ok(json) = serde_json::to_string_pretty(&cfg) {
-            let _ = std::fs::write(path, json);
+            let _ = identity::write_private(&config_path(), json.as_bytes());
         }
     }
 
     pub fn save_history(&self) {
         let hist = {
-            let s = self.inner.lock().unwrap();
+            let s = self.lock();
             s.history.clone()
         };
-        let path = history_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
         if let Ok(json) = serde_json::to_string(&hist) {
-            let _ = std::fs::write(path, json);
+            let _ = identity::write_private(&history_path(), json.as_bytes());
         }
     }
 
     pub fn snapshot(&self) -> StateSnapshot {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.lock();
         let now = Instant::now();
-        // Expire LAN peers after 10s, AirDrop peers after 45s of silence
-        s.peers.retain(|_, p| {
-            let ttl = if p.transport == "airdrop" { 45.0 } else { 10.0 };
-            now.saturating_duration_since(p.last_seen).as_secs_f32() < ttl
-        });
+        expire_peers(&mut s);
         // Keep active transfers + transfers finished within last 18s on stage
         s.transfers.retain(|t| {
             t.status == "asking"
@@ -572,7 +623,7 @@ impl SharedState {
 
         let mut peers: Vec<PeerEndpoint> = s.peers.values().cloned().collect();
         for p in &mut peers {
-            p.trusted = is_trusted(&s.contacts, &p.id, &p.name);
+            p.trusted = s.contacts.contains_key(&p.id);
         }
         peers.sort_by(|a, b| {
             b.trusted
@@ -591,6 +642,7 @@ impl SharedState {
 
         StateSnapshot {
             me: MeView {
+                version: env!("CARGO_PKG_VERSION"),
                 id: s.my_id.clone(),
                 name: s.device_name.clone(),
                 mode: s.mode,
@@ -632,35 +684,82 @@ impl SharedState {
         self.broadcast_state();
     }
 
-    #[allow(dead_code)]
-    pub fn is_sender_trusted(&self, sender_key: &str, sender_name: &str) -> bool {
-        let s = self.inner.lock().unwrap();
-        is_trusted(&s.contacts, sender_key, sender_name)
-    }
-
-    pub fn trust_device(&self, key: &str, name: &str, trusted: bool) {
+    /// Trusts a computer, or stops trusting it. Only an id that the TLS handshake can prove
+    /// is accepted, never a name.
+    pub fn trust_device(&self, key: &str, name: &str, trusted: bool) -> bool {
+        if trusted && !key.strip_prefix("lan:").is_some_and(identity::is_fingerprint) {
+            return false;
+        }
         {
-            let mut s = self.inner.lock().unwrap();
-            let norm_name = format!("name:{}", name.trim().to_lowercase());
+            let mut s = self.lock();
             if trusted {
-                if !key.is_empty() {
-                    s.contacts.insert(key.to_string(), name.to_string());
-                }
-                if !name.trim().is_empty() {
-                    s.contacts.insert(norm_name, name.to_string());
-                }
+                s.contacts.insert(key.to_string(), name.to_string());
             } else {
                 s.contacts.remove(key);
-                s.contacts.remove(&norm_name);
             }
         }
         self.save_config();
+        self.broadcast_state();
+        true
+    }
+
+    /// Ends a transfer that is on screen.
+    pub fn end_transfer(&self, id: &str, status: &str, error: Option<String>) {
+        {
+            let mut s = self.lock();
+            s.cancels.remove(id);
+            s.incoming.remove(id);
+            if let Some(t) = s.transfers.iter_mut().find(|t| t.id == id) {
+                t.status = status.into();
+                t.error = error;
+                t.updated_ms = now_ms();
+            }
+        }
+        self.broadcast_state();
+    }
+
+    /// Registers a transfer the person can cancel; the returned signal fires if they do.
+    pub fn cancellable(&self, id: &str) -> Arc<Notify> {
+        let n = Arc::new(Notify::new());
+        self.lock().cancels.insert(id.to_string(), n.clone());
+        n
+    }
+
+    /// Follows changes of network, forgets devices that left, and retires an unused QR link.
+    pub fn housekeeping(&self) {
+        let ip = net::lan_ip();
+        let changed = {
+            let mut s = self.lock();
+            let mut changed = expire_peers(&mut s);
+            if s.lan_ip != ip {
+                s.lan_ip = ip;
+                changed = true;
+            }
+            let busy = s.transfers.iter().any(|t| t.transport == "turbo" && t.status == "transferring");
+            if !busy && s.turbo_used.elapsed().as_secs() > TURBO_IDLE_SECS {
+                s.turbo_token = random_hex(16);
+                s.turbo_used = Instant::now();
+                changed = true;
+            }
+            changed
+        };
+        if changed {
+            self.broadcast_state();
+        }
+    }
+
+    pub fn renew_turbo(&self) {
+        {
+            let mut s = self.lock();
+            s.turbo_token = random_hex(16);
+            s.turbo_used = Instant::now();
+        }
         self.broadcast_state();
     }
 
     pub fn record_history(&self, entry: HistoryEntry) {
         {
-            let mut s = self.inner.lock().unwrap();
+            let mut s = self.lock();
             s.history.insert(0, entry.clone());
             if s.history.len() > 30 {
                 s.history.truncate(30);
@@ -681,7 +780,7 @@ impl SharedState {
         current_file: Option<&str>,
     ) {
         {
-            let mut s = self.inner.lock().unwrap();
+            let mut s = self.lock();
             if let Some(t) = s.transfers.iter_mut().find(|t| t.id == id) {
                 t.status = "transferring".into();
                 t.bytes_done = bytes_done;
@@ -695,6 +794,7 @@ impl SharedState {
                         .unwrap_or_else(|| cf.to_string());
                     t.current_file = clean;
                 }
+                t.code = None;
                 let dt = t.last_sample_at.elapsed().as_secs_f64();
                 if dt >= 0.25 && bytes_done >= t.last_sample_bytes {
                     let inst_bps = ((bytes_done - t.last_sample_bytes) as f64 / dt) as u64;
@@ -713,15 +813,15 @@ impl SharedState {
     }
 }
 
-pub fn is_trusted(contacts: &HashMap<String, String>, key: &str, name: &str) -> bool {
-    if !key.is_empty() && contacts.contains_key(key) {
-        return true;
-    }
-    let norm = format!("name:{}", name.trim().to_lowercase());
-    if contacts.contains_key(&norm) {
-        return true;
-    }
-    contacts
-        .values()
-        .any(|v| !v.is_empty() && v.eq_ignore_ascii_case(name.trim()))
+/// A QR link that no phone used for this long stops working.
+const TURBO_IDLE_SECS: u64 = 30 * 60;
+
+fn expire_peers(s: &mut InnerState) -> bool {
+    let before = s.peers.len();
+    let now = Instant::now();
+    s.peers.retain(|_, p| {
+        let ttl = if p.transport == "airdrop" { 45 } else { 10 };
+        now.saturating_duration_since(p.last_seen).as_secs() < ttl
+    });
+    s.peers.len() != before
 }

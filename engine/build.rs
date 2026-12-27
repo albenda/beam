@@ -6,7 +6,7 @@ fn main() {
         res.set("ProductName", "Beam");
         res.set(
             "FileDescription",
-            "Beam - AirDrop & 100 MB/s Wi-Fi 6 File Sharing",
+            "Beam - local file sharing",
         );
         res.set("LegalCopyright", "Copyright (c) 2026 Alon Bendavid (MIT)");
         let _ = res.compile();
