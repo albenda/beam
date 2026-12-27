@@ -1082,7 +1082,7 @@
 
     <div class="self-node">
       <div class="self-orb" id="selfOrb">
-        <img src="/assets/devices/pc-workstation.svg" alt="My Computer" />
+        <img id="selfArt" src="/assets/devices/pc-workstation.svg" alt="" />
         <span class="self-online-dot"></span>
       </div>
       <div class="self-label-pill" id="selfNameBtn">
@@ -1616,6 +1616,7 @@
 
     const stage = document.getElementById('radarStage');
     stage.classList.toggle('mode-off', snap.me.mode === 'Off');
+    document.getElementById('selfArt').src = deviceArtPath(snap.me.kind);
     document.getElementById('selfNameText').textContent =
       snap.me.mode === 'Off' ? t.selfOff(snap.me.name) : t.selfOn(snap.me.name);
 

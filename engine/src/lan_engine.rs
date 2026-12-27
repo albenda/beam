@@ -35,7 +35,7 @@ use crate::identity::{self, commitment, pairing_code};
 use crate::net;
 use crate::state::{
     AutoAcceptMode, DiscoverMode, FileOfferItem, HistoryEntry, IncomingPromptView, PeerEndpoint,
-    PendingIncoming, SharedState, TransferView, classify_device, clean_label, now_ms, random_hex,
+    PendingIncoming, SharedState, TransferView, classify_device, own_kind, clean_label, now_ms, random_hex,
     summarize_files,
 };
 use crate::thumb;
@@ -60,6 +60,8 @@ struct Beacon {
     app: String,
     id: String,
     name: String,
+    #[serde(default)]
+    kind: String,
     port: u16,
 }
 
@@ -193,6 +195,7 @@ async fn announce(state: &SharedState, sock: &UdpSocket, udp_port: u16, tcp_port
             app: APP_TAG.into(),
             id: s.my_id.clone(),
             name: s.device_name.clone(),
+            kind: own_kind().into(),
             port: tcp_port,
         }
     };
@@ -225,7 +228,10 @@ fn note_beacon(state: &SharedState, b: Beacon, from: IpAddr) -> bool {
         key.clone(),
         PeerEndpoint {
             trusted,
-            device_kind: classify_device(&name, "").into(),
+            device_kind: match b.kind.as_str() {
+                "mac" | "macbook" => b.kind.clone(),
+                _ => classify_device(&name, "").into(),
+            },
             id: key,
             name: name.clone(),
             model: MODEL.into(),
@@ -383,7 +389,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
         let mut answer = None;
         if !refused {
             let view = new_transfer(
-                &tid, &sender_key, "receive", &name, &summary, total, &urls,
+                &tid, &sender_key, &s.kind_of(&sender_key, &name), "receive", &name, &summary, total, &urls,
                 if auto { "transferring" } else { "asking" },
             );
             s.transfers.insert(0, view);
@@ -394,7 +400,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
                     sender_name: name.clone(),
                     sender_model: MODEL.into(),
                     sender_key: sender_key.clone(),
-                    device_kind: classify_device(&name, "").into(),
+                    device_kind: s.kind_of(&sender_key, &name),
                     transport: "lan".into(),
                     thumbnail: None,
                     summary: summary.clone(),
@@ -554,6 +560,7 @@ where
 fn new_transfer(
     tid: &str,
     peer_id: &str,
+    device_kind: &str,
     direction: &str,
     peer_name: &str,
     summary: &str,
@@ -567,7 +574,7 @@ fn new_transfer(
         direction: direction.into(),
         peer_name: peer_name.into(),
         peer_model: MODEL.into(),
-        device_kind: classify_device(peer_name, "").into(),
+        device_kind: device_kind.into(),
         transport: "lan".into(),
         status: status.into(),
         bytes_done: 0,
@@ -604,7 +611,9 @@ async fn finish(
         None => None,
     };
     let paths: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+    let mut device_kind = String::new();
     if let Some(t) = state.lock().transfers.iter_mut().find(|t| t.id == tid) {
+        device_kind = t.device_kind.clone();
         t.bytes_done = total;
         t.thumbnail = thumbnail.clone();
         t.saved_paths = paths.clone();
@@ -616,7 +625,7 @@ async fn finish(
         direction: direction.into(),
         peer_name: peer_name.into(),
         peer_model: MODEL.into(),
-        device_kind: classify_device(peer_name, "").into(),
+        device_kind,
         transport: "lan".into(),
         summary,
         total_bytes: total,
@@ -661,7 +670,7 @@ pub async fn send(
     let tid = format!("lan-tx-{}", random_hex(5));
     state.lock().transfers.insert(
         0,
-        new_transfer(&tid, &peer.id, "send", &peer.name, &summary, total, &urls, "asking"),
+        new_transfer(&tid, &peer.id, &peer.device_kind, "send", &peer.name, &summary, total, &urls, "asking"),
     );
     let cancel = state.cancellable(&tid);
     state.broadcast_state();

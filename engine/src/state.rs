@@ -201,6 +201,7 @@ pub struct MeView {
     pub theme: String,
     pub language: String,
     pub platform: String,
+    pub kind: String,
     pub download_dir: String,
     pub lan_ip: String,
     pub turbo_url: String,
@@ -230,6 +231,16 @@ pub struct InnerState {
     pub transfers: Vec<TransferView>,
     pub history: Vec<HistoryEntry>,
     pub staged: Vec<StagedFile>,
+}
+
+impl InnerState {
+    /// Which picture to show for a computer: what it said it is, or a guess from its name.
+    pub fn kind_of(&self, peer_id: &str, name: &str) -> String {
+        match self.peers.get(peer_id) {
+            Some(p) => p.device_kind.clone(),
+            None => classify_device(name, "").into(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -262,6 +273,23 @@ pub fn classify_device(name: &str, model: &str) -> &'static str {
     } else {
         "desktop"
     }
+}
+
+/// What this computer is: "mac", "macbook" (a Mac with a battery) or "desktop".
+pub fn own_kind() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        static KIND: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
+        KIND.get_or_init(|| {
+            let battery = std::process::Command::new("pmset").args(["-g", "batt"]).output();
+            match battery {
+                Ok(o) if String::from_utf8_lossy(&o.stdout).contains("InternalBattery") => "macbook",
+                _ => "mac",
+            }
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    "desktop"
 }
 
 #[allow(dead_code)]
@@ -643,6 +671,7 @@ impl SharedState {
                 theme: s.theme.clone(),
                 language: s.language.clone(),
                 platform: std::env::consts::OS.to_string(),
+                kind: own_kind().into(),
                 download_dir: s.download_dir.display().to_string(),
                 lan_ip: s.lan_ip.clone(),
                 turbo_url,
