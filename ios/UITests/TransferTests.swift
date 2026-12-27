@@ -42,6 +42,9 @@ final class TransferTests: XCTestCase {
         accept.tap()
         let done = app.descendants(matching: .any)["transfer-completed"]
         XCTAssert(done.waitForExistence(timeout: 30), "the photo did not arrive")
+        // The first photo ever saved asks for permission, some seconds later and over whatever is open.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
         sleep(1)
         shot("4-received")
 
