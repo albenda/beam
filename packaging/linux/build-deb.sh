@@ -55,6 +55,10 @@ StartupNotify=true
 StartupWMClass=io.beam.App
 EOF
 
+# What the software centers show about Beam.
+install -D -m 644 "${REPO_DIR}/packaging/linux/beam.metainfo.xml" "${STAGE}/usr/share/metainfo/io.github.albenda.beam.metainfo.xml"
+sed -i "s/@VERSION@/${VERSION}/; s/@DATE@/$(date -u +%F)/" "${STAGE}/usr/share/metainfo/io.github.albenda.beam.metainfo.xml"
+
 cat > "${STAGE}/usr/lib/systemd/user/beam-engine.service" <<'EOF'
 [Unit]
 Description=Beam file sharing

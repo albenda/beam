@@ -2,6 +2,10 @@
 # Builds dist/Beam-macOS.dmg. Run on a Mac with Rust and Xcode's command line tools.
 #   packaging/macos/build-app.sh            both Apple silicon and Intel
 #   packaging/macos/build-app.sh native     only this Mac's processor, faster
+#
+# To open without a warning on other Macs it has to be signed and notarized by Apple:
+#   SIGN_IDENTITY   the name of the "Developer ID Application" certificate in the keychain
+#   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER   an App Store Connect API key: file, id and issuer
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -12,7 +16,7 @@ export MACOSX_DEPLOYMENT_TARGET=12.0
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-APP="$WORK/disk/Beam.app"
+APP="$WORK/Beam.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
 
 ENGINES=() SHELLS=()
@@ -41,13 +45,37 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONS" -o "$APP/Contents/Resources/Beam.icns"
 
-# No paid Apple certificate: this signature only lets the app run on Apple silicon.
-codesign --force --sign - "$APP/Contents/MacOS/beam-engine"
-codesign --force --sign - "$APP"
+# Without a certificate the signature only lets the app run on Apple silicon. The hardened
+# runtime is what Apple asks for, and it is on in both cases so that the tests see it too.
+IDENTITY="${SIGN_IDENTITY:--}"
+SIGN=(codesign --force --options runtime --sign "$IDENTITY")
+[[ "$IDENTITY" == - ]] || SIGN+=(--timestamp)
+"${SIGN[@]}" --identifier io.beam.engine "$APP/Contents/MacOS/beam-engine"
+"${SIGN[@]}" "$APP"
 codesign --verify --strict --deep "$APP"
 
-ln -s /Applications "$WORK/disk/Applications"
+notarize() {
+  xcrun notarytool submit "$1" --wait --timeout 30m \
+    --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" | tee "$WORK/notary.log"
+  grep -q "status: Accepted" "$WORK/notary.log"
+}
+PICTURE=unsigned
+if [[ "$IDENTITY" != - ]]; then
+  PICTURE=signed
+  ditto -c -k --keepParent "$APP" "$WORK/Beam.zip"
+  notarize "$WORK/Beam.zip"
+  xcrun stapler staple "$APP"
+fi
+
 rm -rf dist/Beam.app dist/Beam-macOS.dmg
 cp -R "$APP" dist/Beam.app
-hdiutil create -quiet -volname Beam -srcfolder "$WORK/disk" -format UDZO dist/Beam-macOS.dmg
-echo "Built dist/Beam-macOS.dmg ($VERSION, ${CPUS[*]})"
+python3 -m venv "$WORK/python"
+"$WORK/python/bin/pip" install -q dmgbuild==1.6.7
+"$WORK/python/bin/dmgbuild" -s packaging/macos/dmg/settings.py -D app="$APP" \
+  -D picture="packaging/macos/dmg/$PICTURE.png" Beam dist/Beam-macOS.dmg
+if [[ "$IDENTITY" != - ]]; then
+  codesign --force --timestamp --sign "$IDENTITY" dist/Beam-macOS.dmg
+  notarize dist/Beam-macOS.dmg
+  xcrun stapler staple dist/Beam-macOS.dmg
+fi
+echo "Built dist/Beam-macOS.dmg ($VERSION, ${CPUS[*]}, $PICTURE)"
