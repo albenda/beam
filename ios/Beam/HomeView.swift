@@ -187,14 +187,14 @@ struct HomeView: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 18))
+            .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 18))
         }
         .accessibilityIdentifier("visibility")
         .padding(.horizontal, 18)
