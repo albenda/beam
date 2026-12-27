@@ -517,16 +517,13 @@ impl SharedState {
         s.device_name = "Beam Studio".into();
         s.lan_ip = "192.168.1.42".into();
         s.turbo_token = "beam2026qr".into();
-        s.radio.state = "ready".into();
-        s.radio.wifi_channel = "44".into();
-        s.radio.wifi_ssid = "Studio 5GHz".into();
+        s.radio.state = "lan_ready".into();
         s.radio.scanning_ble = false;
 
         let demo_peers = [
-            ("demo-iphone", "Maya’s iPhone", "iPhone · AirDrop", "iphone", "airdrop", true),
-            ("demo-mbp", "MacBook Pro", "MacBook Pro · AirDrop", "macbook", "airdrop", true),
-            ("demo-ipad", "Studio iPad Pro", "iPad · AirDrop", "ipad", "airdrop", false),
+            ("demo-mbp", "MacBook Pro", "Beam", "macbook", "lan", true),
             ("demo-pc", "Windows Studio PC", "Beam", "desktop", "lan", false),
+            ("demo-mac", "Living Room Mac", "Beam", "mac", "lan", false),
         ];
         s.peers.clear();
         for (id, name, model, kind, transport, trusted) in demo_peers {
@@ -553,28 +550,28 @@ impl SharedState {
         }
         s.transfers = vec![TransferView {
             id: "demo-tx-1".into(),
-            peer_id: Some("demo-iphone".into()),
-            direction: "receive".into(),
-            peer_name: "Maya’s iPhone".into(),
-            peer_model: "iPhone · AirDrop".into(),
-            device_kind: "iphone".into(),
-            transport: "turbo".into(),
-            status: "transferring".into(),
-            bytes_done: 184_549_376,
+            peer_id: Some("demo-pc".into()),
+            direction: "send".into(),
+            peer_name: "Windows Studio PC".into(),
+            peer_model: "Beam".into(),
+            device_kind: "desktop".into(),
+            transport: "lan".into(),
+            status: "asking".into(),
+            bytes_done: 0,
             bytes_total: 268_435_456,
-            speed_bps: 71_303_168,
-            current_file: "Studio_Reel_4K.MOV".into(),
-            summary: "Studio_Reel_4K.MOV".into(),
+            speed_bps: 0,
+            current_file: "Holiday.mov".into(),
+            summary: "Holiday.mov".into(),
             thumbnail: None,
             saved_paths: Vec::new(),
             urls: Vec::new(),
             error: None,
-            code: None,
+            code: Some("402719".into()),
             started_ms: now_ms(),
             updated_ms: now_ms(),
             started_at: Instant::now(),
             last_sample_at: Instant::now(),
-            last_sample_bytes: 184_549_376,
+            last_sample_bytes: 0,
         }];
     }
 

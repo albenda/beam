@@ -107,12 +107,18 @@ pub fn start(state: SharedState, mut shutdown: tokio::sync::watch::Receiver<bool
                 return;
             }
         };
-        let listener = match TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).await {
+        // A fixed port, so that a firewall can be opened for it. A second user of the same
+        // computer gets another one.
+        let usual = TcpListener::bind((Ipv4Addr::UNSPECIFIED, discovery_port())).await;
+        let listener = match usual {
             Ok(l) => l,
-            Err(e) => {
-                tracing::error!("cannot listen on the network: {e}");
-                return;
-            }
+            Err(_) => match TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).await {
+                Ok(l) => l,
+                Err(e) => {
+                    tracing::error!("cannot listen on the network: {e}");
+                    return;
+                }
+            },
         };
         let Ok(local_addr) = listener.local_addr() else {
             return;
