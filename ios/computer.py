@@ -5,7 +5,7 @@ import sys
 import time
 import urllib.request
 
-home, shots = map(pathlib.Path, sys.argv[1:3])
+home = pathlib.Path(sys.argv[1])
 
 
 def ask(path, body=None):
@@ -26,6 +26,11 @@ def wait(what, look):
     sys.exit(f"waited too long for {what}")
 
 
+if len(sys.argv) == 2:  # After a failure: what this computer knows.
+    state = ask("/api/state")
+    sys.exit(json.dumps({k: state[k] for k in ("peers", "incoming", "transfers", "history")}))
+
+shots = pathlib.Path(sys.argv[2])
 wait("the test", (shots / "send-me-a-photo").exists)
 phone = wait("the phone", lambda: next(p for p in [*ask("/api/state")["peers"], None] if not p or p["device_kind"] == "iphone"))
 photo = pathlib.Path(__file__).parent / "Beam/Assets.xcassets/AppIcon.appiconset/icon.png"

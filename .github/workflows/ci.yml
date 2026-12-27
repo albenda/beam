@@ -56,7 +56,7 @@ jobs:
             -destination "generic/platform=iOS Simulator" ARCHS=arm64 -quiet
       - name: Send both ways between the app and a computer
         timeout-minutes: 15
-        run: ios/test.sh en && ios/test.sh he
+        run: for l in en he en he; do ios/test.sh $l; done
       - name: Build for a real iPhone, unsigned
         working-directory: ios
         run: |

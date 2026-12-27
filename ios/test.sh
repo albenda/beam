@@ -27,12 +27,14 @@ PHONE="$(./phone.sh)"
 xcrun simctl bootstatus "$PHONE" -b > /dev/null
 xcrun simctl status_bar "$PHONE" override --time 9:41 --batteryLevel 100 --batteryState charged --wifiBars 3 --cellularBars 4 || true
 
-python3 computer.py "$DIR/Studio PC" "$SHOTS" > "$DIR/computer.log" 2>&1 &
+python3 -u computer.py "$DIR/Studio PC" "$SHOTS" > "$DIR/computer.log" 2>&1 &
 PIDS+=($!)
 TEST_RUNNER_SHOTS="$SHOTS" TEST_RUNNER_LANGUAGE="$LANGUAGE" xcodebuild test-without-building \
   -project Beam.xcodeproj -scheme Beam -destination "id=$PHONE" -derivedDataPath build/derived \
-  -parallel-testing-enabled NO -quiet || {
+  -parallel-testing-enabled NO -resultBundlePath "$DIR/result.xcresult" -quiet || {
+    xcrun xcresulttool get test-results tests --path "$DIR/result.xcresult" | grep '"name"' || true
     cat "$DIR"/*/log "$DIR/computer.log"
+    for d in "$DIR/Studio PC" "$DIR/MacBook Pro"; do python3 computer.py "$d" || true; done
     exit 1
   }
 ls "$SHOTS"
