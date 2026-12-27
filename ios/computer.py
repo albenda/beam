@@ -36,7 +36,7 @@ phone = wait("the phone", lambda: next(p for p in [*ask("/api/state")["peers"], 
 photo = pathlib.Path(__file__).parent / "sample/Beach.jpg"
 print(ask("/api/action", {"action": "send", "peer_id": phone["id"], "paths": [str(photo.resolve())]}))
 offer = wait("the link", lambda: ask("/api/state")["incoming"])[0]
-assert offer["urls"] == ["https://example.com/hello"], offer
+assert offer["urls"] == ["https://example.com/trip"], offer
 time.sleep(2)
 print(ask("/api/action", {"action": "answer_incoming", "id": offer["id"], "accept": True}))
 wait("the end", lambda: any(h["urls"] for h in ask("/api/state")["history"]))

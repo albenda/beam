@@ -7,6 +7,6 @@ KIND=iPhone
 PHONE="$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 phones = [d for r, l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l if d["name"].startswith(sys.argv[1])]
-print(sorted(phones, key=lambda d: ("Pro Max" in d["name"] or "13-inch" in d["name"], d["name"]))[-1]["udid"])' $KIND)"
+print(sorted(phones, key=lambda d: ("Pro-Max" in d["deviceTypeIdentifier"] or "13-inch" in d["deviceTypeIdentifier"], d["deviceTypeIdentifier"]))[-1]["udid"])' $KIND)"
 [[ "${1:-}" == boot ]] && xcrun simctl boot "$PHONE"
 echo "$PHONE"

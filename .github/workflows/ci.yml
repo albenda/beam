@@ -46,7 +46,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: xcodebuild -version && brew install xcodegen
       - name: Start the simulator, which takes minutes the first time
-        run: ios/phone.sh boot && ios/phone.sh boot ipad
+        run: |
+          # Named the way a real one is until its owner names it. It shows in the pictures.
+          xcrun simctl rename "$(ios/phone.sh)" iPhone
+          xcrun simctl rename "$(ios/phone.sh print ipad)" iPad
+          ios/phone.sh boot
+          ios/phone.sh boot ipad
       - run: cargo build -p beam-engine
       - name: Build for the simulator
         working-directory: ios

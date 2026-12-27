@@ -53,7 +53,7 @@ final class TransferTests: XCTestCase {
         app.buttons["link"].firstMatch.tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssert(field.waitForExistence(timeout: 5))
-        field.typeText("example.com/hello")
+        field.typeText("example.com/trip")
         app.alerts.buttons.element(boundBy: 1).tap()
         XCTAssert(computer.waitForExistence(timeout: 5))
         shot("5-choose")
