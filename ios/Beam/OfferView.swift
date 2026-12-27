@@ -59,6 +59,7 @@ struct OfferView: View {
             HStack(spacing: 12) {
                 Button { engine.answer(offer, accept: false) } label: { Text("Decline").frame(maxWidth: .infinity, minHeight: 34) }
                     .buttonStyle(.bordered)
+                    .accessibilityIdentifier("decline")
                 Button { engine.answer(offer, accept: true, trust: trust) } label: { Text("Accept").frame(maxWidth: .infinity, minHeight: 34) }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("accept")

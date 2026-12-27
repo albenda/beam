@@ -81,12 +81,15 @@ struct HomeView: View {
     private var asking: some View {
         screen
             .sheet(item: $sheet) { which in
-                switch which {
-                case .settings: SettingsView()
-                case .recent: RecentView(open: { preview = $0 })
+                Group {
+                    switch which {
+                    case .settings: SettingsView()
+                    case .recent: RecentView(open: { preview = $0 })
+                    }
                 }
+                .sheet(item: offer(when: true)) { OfferView(offer: $0) }
             }
-            .sheet(item: offer) { OfferView(offer: $0) }
+            .sheet(item: offer(when: !covered)) { OfferView(offer: $0) }
             .confirmationDialog(target.map { Text("Send to \($0.name)") } ?? Text(verbatim: ""), isPresented: $choosing, titleVisibility: .visible) {
                 Button("Photos") { pickingPhotos = true }
                 Button("Files") { pickingFiles = true }
@@ -101,9 +104,15 @@ struct HomeView: View {
         Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })
     }
 
-    private var offer: Binding<Offer?> {
+    /// Something is open over the main screen, and iOS shows only one thing at a time over each screen.
+    private var covered: Bool {
+        sheet != nil || choosing || pickingPhotos || pickingFiles || typingLink || preview != nil || engine.notice != nil
+    }
+
+    /// A request shows over Settings and Recent at once, and waits for a picker or a question to close.
+    private func offer(when free: Bool) -> Binding<Offer?> {
         // Swiping the sheet away is an answer too: no.
-        Binding(get: { engine.incoming.first }, set: { if $0 == nil, let o = engine.incoming.first { engine.answer(o, accept: false) } })
+        Binding(get: { free ? engine.incoming.first : nil }, set: { if free, $0 == nil, let o = engine.incoming.first { engine.answer(o, accept: false) } })
     }
 
     @ViewBuilder private var banner: some View {
