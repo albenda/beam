@@ -13,4 +13,3 @@ show_status_bar = show_tab_view = show_toolbar = show_pathbar = show_sidebar = F
 icon_size = 120
 text_size = 14
 icon_locations = {"Beam.app": (170, 200), "Applications": (490, 200)}
-hide_extensions = ["Beam.app"]
