@@ -382,7 +382,9 @@ async fn run_receiver_manager(
                 flags: ANNOUNCE_FLAGS,
             })
             .await
+            .inspect_err(|e| tracing::warn!("Apple devices on {} can't find this computer: {e}", iface.name))
             .ok();
+        tracing::info!("AirDrop is open on {} ({addr})", iface.name);
 
         let mut transfer_map: HashMap<u64, String> = HashMap::new();
 
@@ -790,7 +792,11 @@ async fn browse(
     let mut known: HashMap<SocketAddrV6, u32> = HashMap::new();
     let mut tick = tokio::time::interval(again.unwrap_or(Duration::from_secs(3600)));
     loop {
-        let Ok(mut browser) = Mdns::new(iface.index).browse().await else {
+        let browser = Mdns::new(iface.index).browse().await;
+        if let Err(e) = &browser {
+            tracing::warn!("cannot look for Apple devices on {}: {e}", iface.name);
+        }
+        let Ok(mut browser) = browser else {
             tokio::select! {
                 _ = stop.changed() => return,
                 _ = tokio::time::sleep(Duration::from_secs(3)) => continue,

@@ -4,6 +4,17 @@ on:
     paths: [".github/workflows/try-mac-airdrop.yml"]
   workflow_dispatch:
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p beam-engine
+      - run: |
+          sed -i 's/ip netns exec beam-$n "$ENGINE"/RUST_LOG=debug,zbus=error ip netns exec beam-$n "$ENGINE"/' tests/airdrop-over-network.sh
+          sed -i 's/^sleep 3 .*/sleep 3; ip -n beam-a a; (ip netns exec beam-a tcpdump -n -i eth-a > a.tcp 2>\&1 \& )/; s/^  cat a.log b.log/  head -40 a.tcp; cat a\/log b\/log/' tests/airdrop-over-network.sh
+          sudo ./tests/airdrop-over-network.sh target/debug/beam-engine
   try:
     runs-on: macos-latest
     steps:
