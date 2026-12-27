@@ -25,7 +25,8 @@ enum Words {
     }
 
     static func code(_ code: String) -> String {
-        "\(code.prefix(3)) \(code.dropFirst(3))"
+        // Isolated left to right, or a Hebrew screen swaps the two halves.
+        "\u{2066}\(code.prefix(3)) \(code.dropFirst(3))\u{2069}"
     }
 
     static func status(_ t: Transfer) -> LocalizedStringKey {

@@ -24,11 +24,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo clippy -p beam-engine --all-targets -- -D warnings
       - run: cargo test -p beam-engine
       - name: Send a file by AirDrop over a network
@@ -39,11 +39,11 @@ jobs:
     name: iPhone app
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: xcodebuild -version && brew install xcodegen
       - run: cargo build -p beam-engine
       - name: Build for the simulator
@@ -59,7 +59,7 @@ jobs:
         run: |
           xcodebuild build -project Beam.xcodeproj -scheme Beam -configuration Release -derivedDataPath build/derived \
             -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO -quiet
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: iphone-screens
@@ -70,10 +70,10 @@ jobs:
     # The oldest supported Ubuntu, so that the program also runs on older systems.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p beam-engine
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --release -p beam-engine -p owlyd
       - name: Build the .deb and the .tar.gz
         run: |
           ./packaging/linux/build-deb.sh
@@ -87,7 +87,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ./dist/Beam-Linux-x86_64.deb
           beam-engine --version
-      - uses: actions/upload-artifact@v4
+      - name: The system starts the radio service when it is asked for, and not before
+        run: |
+          [ "$(systemctl is-active owlyd)" = inactive ]
+          busctl introspect io.github.t4t5.Owly / || true
+          systemctl status owlyd --no-pager || true
+          [ "$(systemctl is-active owlyd)" = active ]
+          sudo apt-get remove -y beam
+          [ ! -e /usr/lib/owly/owlyd ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux
           if-no-files-found: error
@@ -99,9 +107,9 @@ jobs:
     name: Package (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --release -p beam-engine
       - name: Build the installer and the single-file program
         shell: pwsh
@@ -123,7 +131,7 @@ jobs:
           $Session = Get-Content "$env:APPDATA\Beam\session.json" | ConvertFrom-Json
           $Page = Invoke-WebRequest $Session.url -SessionVariable s -UseBasicParsing
           if ($Page.Content -notmatch "Beam") { throw "Beam's window did not load" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows
           if-no-files-found: error
@@ -135,9 +143,9 @@ jobs:
     name: Package (Mac)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: ./packaging/macos/build-app.sh
       - name: Start the app and take a picture of it
         run: |
@@ -154,12 +162,12 @@ jobs:
           osascript -e 'quit app "Beam"'
           sleep 3
           if pgrep -x beam-engine; then echo "The engine is still running after quitting"; exit 1; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: mac-screen
           path: dist/screen.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos
           if-no-files-found: error
@@ -173,15 +181,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: The tag must match the version in the code
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" engine/Cargo.toml
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: files
           merge-multiple: true
       - run: rm -f files/screen.png && cd files && sha256sum Beam-* > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           body_path: docs/release-notes/${{ github.ref_name }}.md
           files: files/*

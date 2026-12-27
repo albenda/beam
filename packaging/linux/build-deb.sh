@@ -20,6 +20,17 @@ mkdir -p "${STAGE}/DEBIAN" \
 
 install -m 755 "${REPO_DIR}/target/release/beam-engine" "${STAGE}/usr/bin/beam-engine"
 install -m 755 "${REPO_DIR}/beam-app.py" "${STAGE}/usr/bin/beam"
+# The system service that lets an iPhone's or a Mac's own AirDrop see this computer. The
+# system starts it only when Beam asks for the Wi-Fi card, so nothing is enabled here.
+OWLY="${REPO_DIR}/vendor/owlyd/packaging"
+install -D -m 755 "${REPO_DIR}/target/release/owlyd" "${STAGE}/usr/lib/owly/owlyd"
+install -D -m 644 "${OWLY}/owlyd.service" "${STAGE}/usr/lib/systemd/system/owlyd.service"
+install -D -m 644 "${OWLY}/io.github.t4t5.Owly.conf" "${STAGE}/usr/share/dbus-1/system.d/io.github.t4t5.Owly.conf"
+install -D -m 644 "${OWLY}/io.github.t4t5.Owly.service" "${STAGE}/usr/share/dbus-1/system-services/io.github.t4t5.Owly.service"
+install -D -m 644 "${OWLY}/io.github.t4t5.Owly.policy" "${STAGE}/usr/share/polkit-1/actions/io.github.t4t5.Owly.policy"
+install -D -m 644 "${OWLY}/90-owly-unmanaged.conf" "${STAGE}/usr/lib/NetworkManager/conf.d/90-owly-unmanaged.conf"
+install -D -m 644 "${OWLY}/10-owly-awdl0.link" "${STAGE}/usr/lib/systemd/network/10-owly-awdl0.link"
+
 cp -r "${REPO_DIR}/ui" "${STAGE}/usr/share/beam/ui"
 cp -r "${REPO_DIR}/assets" "${STAGE}/usr/share/beam/assets"
 
@@ -67,11 +78,15 @@ Section: net
 Priority: optional
 Architecture: ${ARCH}
 Depends: libc6, python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
+Recommends: bluez, network-manager, polkitd | policykit-1
+Conflicts: owly, owlyd
+Replaces: owly, owlyd
 Maintainer: Alon Bendavid <81591227+albenda@users.noreply.github.com>
 Homepage: https://github.com/albenda/beam
 Description: Send files between computers and phones on your own network
  Encrypted transfers between Linux, Windows and Mac computers, and a QR code
- for any phone, with no phone app, account or cloud.
+ for any phone, with no phone app, account or cloud. With a Wi-Fi card that
+ allows it, the AirDrop of nearby iPhones and Macs sees this computer too.
 EOF
 
 cat > "${STAGE}/DEBIAN/postinst" <<'EOF'
@@ -79,6 +94,13 @@ cat > "${STAGE}/DEBIAN/postinst" <<'EOF'
 set -e
 # An engine from before the update must not keep running; opening Beam starts the new one.
 pkill -x beam-engine 2>/dev/null || true
+# Let the running system know about the radio service, without starting it.
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl try-restart owlyd.service || true
+  systemctl reload dbus.service || true
+  systemctl reload NetworkManager.service 2>/dev/null || true
+fi
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
 fi
@@ -92,6 +114,9 @@ chmod 755 "${STAGE}/DEBIAN/postinst"
 cat > "${STAGE}/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 pkill -x beam-engine 2>/dev/null || true
+if [ -d /run/systemd/system ]; then
+  systemctl stop owlyd.service 2>/dev/null || true
+fi
 exit 0
 EOF
 chmod 755 "${STAGE}/DEBIAN/prerm"
