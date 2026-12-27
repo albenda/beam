@@ -12,13 +12,17 @@ mkdir -p "$SHOTS"
 PIDS=()
 trap 'for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done' EXIT
 
+# A port each. The simulator shares this Mac's network, and what is sent straight to a port
+# that several programs share reaches only one of them.
+PORT=28100
 for name in "Studio PC" "MacBook Pro"; do
+  PORT=$((PORT + 1))
   d="$DIR/$name"
   mkdir -p "$d/config" "$d/downloads"
   echo "{\"device_name\": \"$name\"}" > "$d/config/config.json"
   KIND=desktop
   [[ "$name" == Mac* ]] && KIND=macbook
-  BEAM_CONFIG_DIR="$d/config" BEAM_DOWNLOADS="$d/downloads" BEAM_KIND="$KIND" \
+  BEAM_DISCOVERY_PORT=$PORT BEAM_CONFIG_DIR="$d/config" BEAM_DOWNLOADS="$d/downloads" BEAM_KIND="$KIND" \
     "$ENGINE" --headless --ui-port 0 --turbo-port 0 > "$d/log" 2>&1 &
   PIDS+=($!)
 done
