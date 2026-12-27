@@ -308,14 +308,14 @@ fn offer_items(files: &[FileInfo]) -> Vec<FileOfferItem> {
 }
 
 /// "Holiday" for a folder's worth of files, else the usual summary.
-fn summary_of(files: &[FileInfo], urls: &[String]) -> String {
+fn summary_of(files: &[FileInfo], urls: &[String], lang: &str) -> String {
     if urls.is_empty()
         && let Some((top, _)) = files.first().and_then(|f| f.name.split_once('/'))
         && files.iter().all(|f| f.name.split_once('/').is_some_and(|(t, _)| t == top))
     {
         return top.to_string();
     }
-    summarize_files(&offer_items(files), urls)
+    summarize_files(&offer_items(files), urls, lang)
 }
 
 fn is_web_link(u: &str) -> bool {
@@ -360,7 +360,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
 
     let name = clean_label(&name).unwrap_or_else(|| MODEL.into());
     let code = pairing_code(&sender_id, &state.identity.fingerprint(), &nonce, &my_nonce);
-    let summary = summary_of(&files, &urls);
+    let summary = summary_of(&files, &urls, &state.lock().language);
     let tid = format!("lan-rx-{}", random_hex(5));
 
     // Check and reserve a place among the open questions in one step.
@@ -650,7 +650,7 @@ pub async fn send(
     let infos: Vec<FileInfo> =
         list.iter().map(|f| FileInfo { name: f.name.clone(), size: f.size }).collect();
     let total: u64 = infos.iter().map(|i| i.size).sum();
-    let summary = summary_of(&infos, &urls);
+    let summary = summary_of(&infos, &urls, &state.lock().language);
 
     let tid = format!("lan-tx-{}", random_hex(5));
     state.lock().transfers.insert(
@@ -775,8 +775,8 @@ mod tests {
     #[test]
     fn a_folder_is_named_after_itself() {
         let f = |n: &str| FileInfo { name: n.into(), size: 1 };
-        assert_eq!(summary_of(&[f("Trip/a"), f("Trip/b/c")], &[]), "Trip");
-        assert_eq!(summary_of(&[f("Trip/a"), f("x.zip")], &[]), "2 files");
+        assert_eq!(summary_of(&[f("Trip/a"), f("Trip/b/c")], &[], "en"), "Trip");
+        assert_eq!(summary_of(&[f("Trip/a"), f("x.zip")], &[], "he"), "2 קבצים");
     }
 
     #[tokio::test]

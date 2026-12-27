@@ -395,17 +395,18 @@ class BeamApplication(Gtk.Application):
         )
         return False
 
-    def _inject_files(self, paths: list[str], mode: str = "send"):
+    def _inject_files(self, paths: list[str], mode: str = "send", point: tuple[int, int] | None = None):
         if not self.webview or not paths:
             return
-        js = f"window.beamReceiveNativeFiles && window.beamReceiveNativeFiles({json.dumps(paths)}, {json.dumps(mode)});"
+        where = {"x": point[0], "y": point[1]} if point else None
+        js = f"window.beamReceiveNativeFiles && window.beamReceiveNativeFiles({json.dumps(paths)}, {json.dumps(mode)}, {json.dumps(where)});"
         self.webview.evaluate_javascript(js, -1, None, None, None, None, None)
 
-    def _on_drag_data_received(self, _widget, _ctx, _x, _y, data, _info, _time):
+    def _on_drag_data_received(self, _widget, _ctx, x, y, data, _info, _time):
         uris = data.get_uris() or []
         paths = [p for u in uris if (p := uri_to_local_path(u))]
         if paths:
-            self._inject_files(paths, "send")
+            self._inject_files(paths, "send", (x, y))
 
     def _on_js_message(self, _mgr, js_result):
         try:

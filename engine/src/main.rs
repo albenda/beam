@@ -194,7 +194,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if demo_lang.is_none() {
-        let _ = std::fs::remove_file(state::session_path());
+        http_server::remove_session();
     }
     let _ = shutdown_tx.send(true);
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;

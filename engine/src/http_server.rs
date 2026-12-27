@@ -1057,22 +1057,42 @@ fn attachment(name: &str) -> String {
     format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{encoded}")
 }
 
-/// Whether a copy of Beam that is ours already answers at the address in the session file.
+/// The window address of a copy of Beam that this user already runs. A copy of another version
+/// was left running by an update: it is closed, so that the new one takes its place.
 pub async fn running_window_url() -> Option<String> {
     let text = std::fs::read_to_string(crate::state::session_path()).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
     let port = u16::try_from(v["port"].as_u64()?).ok()?;
     let key = v["key"].as_str()?;
+    if ask_engine(port, key, "GET", "/api/state", "").await? != 200 {
+        return None;
+    }
+    if v["version"] == env!("CARGO_PKG_VERSION") {
+        return Some(window_url(port, key));
+    }
+    ask_engine(port, key, "POST", "/api/action", r#"{"action":"quit"}"#).await?;
+    for _ in 0..50 {
+        if TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.is_err() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(60)).await;
+    }
+    None
+}
+
+/// Sends one request to a running engine and returns the status of its answer.
+async fn ask_engine(port: u16, key: &str, method: &str, path: &str, body: &str) -> Option<u16> {
     let ask = async {
         let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.ok()?;
         let req = format!(
-            "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nCookie: {}={key}\r\n\r\n",
-            cookie_name(port)
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nCookie: {}={key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            cookie_name(port),
+            body.len()
         );
         s.write_all(req.as_bytes()).await.ok()?;
         let mut start = [0u8; 12];
         s.read_exact(&mut start).await.ok()?;
-        (&start == b"HTTP/1.1 200").then(|| window_url(port, key))
+        std::str::from_utf8(&start).ok()?.strip_prefix("HTTP/1.1 ")?.parse().ok()
     };
     tokio::time::timeout(Duration::from_secs(2), ask).await.ok()?
 }
@@ -1084,6 +1104,7 @@ pub fn window_url(port: u16, key: &str) -> String {
 /// Tells the app windows of this user, and nobody else, how to reach this engine.
 pub fn write_session(port: u16, key: &str) -> io::Result<()> {
     let info = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
         "pid": std::process::id(),
         "port": port,
         "key": key,
@@ -1091,6 +1112,18 @@ pub fn write_session(port: u16, key: &str) -> io::Result<()> {
         "cookie": format!("{}={key}", cookie_name(port)),
     });
     identity::write_private(&crate::state::session_path(), info.to_string().as_bytes())
+}
+
+/// Removes the session file, unless a newer engine has already written its own.
+pub fn remove_session() {
+    let path = crate::state::session_path();
+    let ours = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .is_some_and(|v| v["pid"] == std::process::id());
+    if ours {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 #[cfg(test)]

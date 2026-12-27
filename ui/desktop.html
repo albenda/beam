@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>Beam</title>
+<link rel="icon" href="/assets/beam.svg" />
 <style>
   :root {
     --beam-canvas: #F2F5FA;
@@ -192,10 +193,6 @@
   .status-dot.ready {
     background: var(--beam-emerald);
     box-shadow: 0 0 0 3px var(--beam-emerald-soft);
-  }
-  .status-dot.offline {
-    background: var(--beam-coral);
-    box-shadow: 0 0 0 3px var(--beam-coral-soft);
   }
   .status-dot.scanning {
     background: var(--beam-signal);
@@ -692,6 +689,8 @@
     color: var(--beam-ink-tertiary);
     gap: 8px;
   }
+  .island-meta > span { white-space: nowrap; }
+  .island-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; }
   .island-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
   /* ---------- Bottom Dock Controls ---------- */
@@ -1019,7 +1018,7 @@
     padding: 10px 14px; border-radius: 14px; font-size: 13px; font-weight: 600;
     background: color-mix(in srgb, var(--beam-blue, #007AFF) 10%, transparent);
   }
-  .pair-code { font-size: 26px; letter-spacing: 0.06em; }
+  .pair-code { font-size: 26px; letter-spacing: 0.06em; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -1106,9 +1105,9 @@
     <div class="dock-group">
       <span class="dock-label" id="lblOnReceive">Incoming:</span>
       <div class="segmented" id="segAuto">
-        <button class="seg-btn" data-auto="always" id="segAutoAll">Auto-Accept All</button>
+        <button class="seg-btn" data-auto="always" id="segAutoAll">Accept All</button>
         <button class="seg-btn" data-auto="trusted" id="segAutoTrusted">Trusted Devices</button>
-        <button class="seg-btn" data-auto="ask" id="segAutoAsk">Ask Every Time</button>
+        <button class="seg-btn" data-auto="ask" id="segAutoAsk">Always Ask</button>
       </div>
     </div>
 
@@ -1173,16 +1172,15 @@
       trustedOnly: 'Trusted Only',
       off: 'Off',
       incoming: 'Incoming:',
-      autoAll: 'Auto-Accept All',
+      autoAll: 'Accept All',
       autoTrusted: 'Trusted Devices',
-      autoAsk: 'Ask Every Time',
+      autoAsk: 'Always Ask',
       downloads: 'Downloads',
       dropVeil: 'Drop files to send via Beam',
       scanningBle: 'Scanning…',
       radioReady: (ch) => `AirDrop Ready${ch ? ' · Ch ' + ch : ''}`,
       radioLanReady: 'Ready on this network',
       radioChWarn: (ch) => `Wi-Fi Ch ${ch} (Use 6/44/149 for AirDrop)`,
-      radioOffline: 'Ready · AirDrop radio off',
       radioStarting: 'Starting AirDrop…',
       selfOff: (n) => `${n} · Receiving Off`,
       selfOn: (n) => `Discoverable as "${n}"`,
@@ -1301,7 +1299,6 @@
       radioReady: (ch) => `AirDrop מוכן${ch ? ' · ערוץ ' + ch : ''}`,
       radioLanReady: 'מוכן ברשת הזאת',
       radioChWarn: (ch) => `ערוץ Wi-Fi ${ch} (ל־AirDrop דרוש 6, 44 או 149)`,
-      radioOffline: 'מוכן · רדיו AirDrop כבוי',
       radioStarting: 'מפעיל AirDrop…',
       selfOff: (n) => `${n} · קבלה כבויה`,
       selfOn: (n) => `גלוי בתור "${n}"`,
@@ -1349,7 +1346,7 @@
       closeBtn: 'סגור',
       qrTitle: 'שולחים ומקבלים עם כל טלפון',
       qrSub: 'מכוונים את המצלמה של האייפון או האנדרואיד אל הקוד. הטלפון צריך להיות באותה רשת Wi-Fi. בלי אפליקציה ובלי חשבון.',
-      stagedHeader: 'קבצים לשיתוף מהמחשב לאייפון:',
+      stagedHeader: 'קבצים לשיתוף מהמחשב לטלפון:',
       addFilesBtn: '+ הוסף קבצים',
       noStaged: 'אין קבצים בתור — לחץ "+ הוסף קבצים" או גרור לכאן',
       stagedAddedToast: 'מוכן להורדה בטלפון',
@@ -1496,16 +1493,20 @@
     requestAnimationFrame(() => root.classList.remove('no-transitions'));
   }
 
-  const hasGtkBridge = () => Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.beam);
+  const hasNativeWindow = () => Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.beam);
 
-  // Native GTK Shell bridge
-  window.beamReceiveNativeFiles = (paths, mode) => {
+  // Called by the Linux and Mac windows, which know where each file is on the disk.
+  // `point` is where files were dropped, in page coordinates.
+  window.beamReceiveNativeFiles = (paths, mode, point) => {
+    dragDepth = 0;
+    document.getElementById('dropVeil').style.display = 'none';
     if (!Array.isArray(paths) || !paths.length) return;
     if (activeModal === 'qr' || mode === 'stage') {
       apiAction({ action: 'stage_files', paths }).then(() => showToast(T().stagedAddedToast)).catch(() => {});
       return;
     }
-    const target = pickTarget || hoveredPeerId;
+    const card = point && document.elementFromPoint(point.x, point.y)?.closest('.peer-card');
+    const target = point ? card?.dataset.peerId : pickTarget || hoveredPeerId;
     pickTarget = null;
     sendOrQueue(paths, target);
   };
@@ -1555,7 +1556,7 @@
 
   function pickLocalFiles(forStage = false, target = null) {
     pickTarget = target;
-    if (hasGtkBridge()) {
+    if (hasNativeWindow()) {
       window.webkit.messageHandlers.beam.postMessage(JSON.stringify({
         cmd: 'pick_files',
         mode: forStage ? 'stage' : 'send',
@@ -1603,14 +1604,12 @@
     } else if (snap.radio.state === 'ready') {
       dot.classList.add('ready');
       rText.textContent = t.radioReady(snap.radio.wifi_channel);
-    } else if (snap.radio.state === 'lan_ready') {
+    } else if (snap.radio.state === 'lan_ready' || snap.radio.state === 'offline') {
+      // Beam works without the AirDrop radio, so a missing one is not an error.
       dot.classList.add('ready');
       rText.textContent = t.radioLanReady;
     } else if (snap.radio.state === 'channel_warning') {
       rText.textContent = t.radioChWarn(snap.radio.wifi_channel);
-    } else if (snap.radio.state === 'offline') {
-      dot.classList.add('offline');
-      rText.textContent = t.radioOffline;
     } else {
       rText.textContent = t.radioStarting;
     }
@@ -1818,7 +1817,7 @@
         <div class="island-thumb">${thumbInner}</div>
         <div class="island-body">
           <div class="island-top">
-            <div class="island-title bidi-auto">${esc(tx.current_file || tx.summary)}</div>
+            <div class="island-title bidi-auto">${esc(tx.status === 'transferring' && tx.current_file ? tx.current_file : tx.summary)}</div>
             <div class="island-speed tabular ${tx.status === 'completed' ? 'done' : ''}" dir="ltr">${esc(rightStatus)}</div>
           </div>
           <div class="progress-track">
@@ -2106,7 +2105,7 @@
   document.getElementById('btnTurboQr').onclick = () => { activeModal = 'qr'; renderModals(); };
   document.getElementById('btnHistory').onclick = () => { drawerOpen = !drawerOpen; renderAll(); };
   document.getElementById('btnQuit').onclick = () => {
-    if (hasGtkBridge()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'quit' }));
+    if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'quit' }));
     apiAction({ action: 'quit' }).then(() => window.close()).catch(() => {});
   };
   document.getElementById('btnOpenDownloads').onclick = () => apiAction({ action: 'open_downloads' });
@@ -2140,14 +2139,14 @@
       apiAction({ action: 'answer_incoming', id: inc.id, accept: true, trust_sender: trust }).catch(() => {});
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-      if (hasGtkBridge()) {
+      if (hasNativeWindow()) {
         window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'paste_clipboard' }));
       }
     }
   });
 
   window.addEventListener('paste', (e) => {
-    if (!hasGtkBridge() && e.clipboardData?.files.length) uploadBrowserFiles(e.clipboardData.files, 'send', hoveredPeerId);
+    if (!hasNativeWindow() && e.clipboardData?.files.length) uploadBrowserFiles(e.clipboardData.files, 'send', hoveredPeerId);
   });
 
   let dragDepth = 0;
@@ -2158,7 +2157,7 @@
     e.preventDefault();
     dragDepth = 0;
     document.getElementById('dropVeil').style.display = 'none';
-    if (!hasGtkBridge() && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+    if (!hasNativeWindow() && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
       const card = e.target.closest?.('.peer-card');
       await uploadBrowserFiles(e.dataTransfer.files, 'send', card?.dataset.peerId);
     }
@@ -2166,7 +2165,7 @@
 
   // The Mac app shows these as system notifications; the Linux one makes its own.
   function notifyShell(title, body) {
-    if (hasGtkBridge()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'notify', title, body }));
+    if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'notify', title, body }));
   }
 
   function connectSse() {

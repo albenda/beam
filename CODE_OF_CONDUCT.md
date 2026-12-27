@@ -14,7 +14,7 @@ Examples of behavior that contributes to a positive environment include:
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainer at `alonhbd23@gmail.com`. All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainer privately through [GitHub](https://github.com/albenda/beam/security/advisories/new). All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 

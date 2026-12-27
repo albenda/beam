@@ -2,10 +2,10 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VERSION="${1:-2.1.0}"
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "${REPO_DIR}/engine/Cargo.toml" | head -1)"
 ARCH="amd64"
-PKG_NAME="beam_${VERSION}_${ARCH}"
-STAGE="${REPO_DIR}/dist/${PKG_NAME}"
+OUT="${REPO_DIR}/dist/Beam-Linux-x86_64.deb"
+STAGE="${REPO_DIR}/dist/deb-stage"
 
 rm -rf "${STAGE}"
 mkdir -p "${STAGE}/DEBIAN" \
@@ -33,8 +33,8 @@ cat > "${STAGE}/usr/share/applications/beam.desktop" <<'EOF'
 Type=Application
 Version=1.0
 Name=Beam
-GenericName=AirDrop & Local File Sharing
-Comment=Share files instantly with iPhone, iPad, Mac, Linux, and Windows
+GenericName=File Sharing
+Comment=Send files to nearby computers and phones
 Exec=/usr/bin/beam %F
 Icon=beam
 Terminal=false
@@ -46,15 +46,14 @@ EOF
 
 cat > "${STAGE}/usr/lib/systemd/user/beam-engine.service" <<'EOF'
 [Unit]
-Description=Beam AirDrop & Wi-Fi 6 Turbo Engine
+Description=Beam file sharing
 After=network.target
 
 [Service]
 Type=simple
 Environment=BEAM_ROOT=/usr/share/beam
-Environment=BEAM_TURBO_PORT=28005
 ExecStart=/usr/bin/beam-engine
-Restart=always
+Restart=on-failure
 RestartSec=2
 
 [Install]
@@ -67,18 +66,19 @@ Version: ${VERSION}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
-Depends: python3
-Recommends: python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, iw
-Maintainer: Alon Bendavid <alonhbd23@gmail.com>
-Homepage: https://alonhbd23.github.io/beam/
-Description: Apple-grade AirDrop & 100 MB/s Wi-Fi 6 file sharing for Linux
- Beam brings native Apple AirDrop (AWDL + BLE) and 100 MB/s Wi-Fi 6 QR file
- sharing to Linux desktops inside a Spatial Glass radar interface built in Rust.
+Depends: libc6, python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
+Maintainer: Alon Bendavid <81591227+albenda@users.noreply.github.com>
+Homepage: https://github.com/albenda/beam
+Description: Send files between computers and phones on your own network
+ Encrypted transfers between Linux, Windows and Mac computers, and a QR code
+ for any phone, with no phone app, account or cloud.
 EOF
 
 cat > "${STAGE}/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
+# An engine from before the update must not keep running; opening Beam starts the new one.
+pkill -x beam-engine 2>/dev/null || true
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
 fi
@@ -89,6 +89,17 @@ exit 0
 EOF
 chmod 755 "${STAGE}/DEBIAN/postinst"
 
-mkdir -p "${REPO_DIR}/dist"
-dpkg-deb --build --root-owner-group "${STAGE}" "${REPO_DIR}/dist/${PKG_NAME}.deb"
-echo "Built ${REPO_DIR}/dist/${PKG_NAME}.deb"
+cat > "${STAGE}/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+pkill -x beam-engine 2>/dev/null || true
+exit 0
+EOF
+chmod 755 "${STAGE}/DEBIAN/prerm"
+
+mkdir -p "${STAGE}/usr/share/doc/beam"
+cp "${REPO_DIR}/LICENSE" "${STAGE}/usr/share/doc/beam/copyright"
+cp "${REPO_DIR}/THIRD_PARTY_NOTICES.md" "${STAGE}/usr/share/doc/beam/"
+
+dpkg-deb --build --root-owner-group "${STAGE}" "${OUT}"
+rm -rf "${STAGE}"
+echo "Built ${OUT} (${VERSION})"

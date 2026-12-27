@@ -322,7 +322,8 @@ impl AirDropHandle {
             })
             .collect();
         let total_bytes: u64 = file_items.iter().filter_map(|f| f.size).sum();
-        let summary = summarize_files(&file_items, &urls);
+        let lang = self.state.lock().language.clone();
+        let summary = summarize_files(&file_items, &urls, &lang);
 
         // Generate preview thumbnail for outbound FileIcon & UI card
         let icon_bytes = if let Some(first) = paths.first() {
@@ -652,7 +653,8 @@ async fn handle_receiver_event(
             };
 
             let total_bytes: u64 = files.iter().filter_map(|f| f.size).sum();
-            let summary = summarize_files(&files, &urls);
+            let lang = state.lock().language.clone();
+            let summary = summarize_files(&files, &urls, &lang);
             let thumbnail = req
                 .ask
                 .file_icon
@@ -843,6 +845,7 @@ async fn finish_received(
     let hist_opt = {
         let mut s = state.lock();
         s.incoming.remove(tid);
+        let lang = s.language.clone();
         if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
             t.status = "completed".into();
             if disk_bytes > 0 {
@@ -859,7 +862,7 @@ async fn finish_received(
             }
             if !urls.is_empty() {
                 t.urls = urls.clone();
-                t.summary = summarize_files(&[], &urls);
+                t.summary = summarize_files(&[], &urls, &lang);
             }
             t.updated_ms = now_ms();
 

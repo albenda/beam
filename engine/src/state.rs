@@ -294,7 +294,7 @@ pub fn human_model(name: &str, raw_model: &str) -> String {
     }
 }
 
-pub fn summarize_files_localized(files: &[FileOfferItem], urls: &[String], lang: &str) -> String {
+pub fn summarize_files(files: &[FileOfferItem], urls: &[String], lang: &str) -> String {
     let he = lang == "he";
     if !urls.is_empty() {
         if urls.len() == 1 {
@@ -359,10 +359,6 @@ pub fn summarize_files_localized(files: &[FileOfferItem], urls: &[String], lang:
     } else {
         format!("{} files", files.len())
     }
-}
-
-pub fn summarize_files(files: &[FileOfferItem], urls: &[String]) -> String {
-    summarize_files_localized(files, urls, "en")
 }
 
 pub fn config_dir() -> PathBuf {

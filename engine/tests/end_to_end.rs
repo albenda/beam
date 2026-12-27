@@ -379,3 +379,24 @@ fn a_second_start_finds_the_first_and_quit_works() {
     assert!(code.success());
     assert!(!a.dir.path().join("config/session.json").exists());
 }
+
+#[test]
+fn a_new_version_replaces_the_old_one_still_running() {
+    let mut old = Beam::start("Old", 48109);
+    let session = old.dir.path().join("config/session.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&session).unwrap()).unwrap();
+    v["version"] = json!("2.9.0");
+    let old_pid = v["pid"].clone();
+    std::fs::write(&session, v.to_string()).unwrap();
+
+    let mut new = Beam::command(old.dir.path(), 48109).spawn().unwrap();
+    wait("the new engine to take over", || {
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&session).ok()?).ok()?;
+        (v["pid"] != old_pid).then_some(())
+    });
+    assert!(old.child.wait().unwrap().success());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(session.exists(), "the old engine must not delete the new one's session file");
+    new.kill().unwrap();
+    new.wait().unwrap();
+}
