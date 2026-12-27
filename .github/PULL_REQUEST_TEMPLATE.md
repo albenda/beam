@@ -4,5 +4,6 @@
 
 ## Verification
 
-- [ ] `cargo check -p beam-engine` passes on Linux
-- [ ] `cargo check -p beam-engine --target x86_64-pc-windows-gnu` passes without warnings
+- [ ] `cargo test -p beam-engine` passes
+- [ ] `cargo clippy -p beam-engine --all-targets -- -D warnings` passes
+- [ ] Changed windows were checked in English and in Hebrew

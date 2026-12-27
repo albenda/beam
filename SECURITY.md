@@ -1,18 +1,33 @@
-# Security Policy
+# Security
 
-## Architecture & Threat Model
+## Supported versions
 
-Beam operates strictly on local networks without external cloud relays:
-- **Local Desktop UI API (`127.0.0.1:47821`):** Bound exclusively to localhost (`127.0.0.1`) so peers on the LAN cannot invoke local UI control endpoints.
-- **Turbo Wi-Fi 6 QR Server (`0.0.0.0:28005`):** Uses an ephemeral per-session random cryptographic token (`/drop/<token>`) and validates/sanitizes all incoming filenames to prevent path traversal outside the user's `Downloads` directory.
-- **Native AirDrop & LAN Transfers:** Respects user-configured visibility (`Everyone`, `Trusted Only`, `Off`) and incoming consent policy (`Ask Every Time`, `Trusted Devices`, `Auto-Accept All`).
+Only the latest release. **Version 2.1.0 and earlier should not be used:** any website open in a browser
+on the same computer could send commands to Beam, including opening files, and transfers between
+computers were neither encrypted nor tied to a verified device.
 
-## Supported Versions
+## How Beam protects you
 
-| Version | Supported |
-| :--- | :--- |
-| `2.1.x` | Yes |
+- **Between computers:** TLS 1.3 with a key on each side, created on the first start. The six digits on
+  both screens are derived from both keys and from this transfer, so a match means that nobody is in
+  between. Trusting a device stores its key, not its name.
+- **The window:** it talks to the program over `127.0.0.1` with a secret that only your user can read.
+  Requests from other websites are refused.
+- **Received files:** names are cleaned so that nothing is written outside Downloads, existing files are
+  never replaced, an interrupted file is removed, and Windows and macOS are told that the file came from
+  another device, so they warn before running it. Beam itself never runs a received program.
 
-## Reporting a Vulnerability
+## What it does not protect
 
-Please report security issues privately via [GitHub Private Vulnerability Reporting](https://github.com/alonhbd23/beam/security/advisories/new) rather than opening a public issue. We aim to acknowledge reports within 48 hours.
+- **Phone transfers are not encrypted.** A browser on a phone would show a security warning for a
+  computer's own certificate. Someone on the same network who can listen to the traffic can read those
+  files. The link holds a random 128-bit secret and expires.
+- Others on your network can see that Beam is running, and the name you gave the computer, unless
+  visibility is off.
+- AirDrop on Linux does not prove who the sender is, so Beam always asks before it accepts from it, unless you
+  chose to accept everything.
+
+## Reporting a problem
+
+Please report privately through
+[GitHub](https://github.com/albenda/beam/security/advisories/new), not in a public issue.

@@ -25,6 +25,8 @@ if (Test-Path $PrebuiltExe) {
 
 Write-Host "==> Installing files to $InstallDir..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+Get-Process beam-engine -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Milliseconds 500
 Copy-Item -Force $ExeSource (Join-Path $InstallDir "beam-engine.exe")
 
 foreach ($folder in @("ui", "assets")) {
@@ -45,11 +47,11 @@ foreach ($lnkPath in @($StartMenuShortcut, $DesktopShortcut)) {
     $Shortcut.Arguments = "--open-window"
     $Shortcut.WorkingDirectory = $InstallDir
     $Shortcut.IconLocation = $IconPath
-    $Shortcut.Description = "Beam - AirDrop & Wi-Fi 6 Turbo File Sharing"
+    $Shortcut.Description = "Send files to nearby computers and phones"
     $Shortcut.Save()
 }
 
 Write-Host ""
 Write-Host "Beam installed successfully!" -ForegroundColor Green
 Write-Host "  • Start Menu & Desktop shortcuts created."
-Write-Host "  • Make sure Windows Firewall allows Beam on Private Wi-Fi networks (TCP 28005, UDP 47820) when prompted."
+Write-Host "  • When Windows Firewall asks, allow Beam on private networks."

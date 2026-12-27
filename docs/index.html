@@ -3,44 +3,16 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Beam — Native AirDrop &amp; 100 MB/s Wi-Fi 6 Sharing for Linux &amp; Windows</title>
-<meta name="description" content="Apple-grade AirDrop (AWDL) and 100 MB/s Wi-Fi 6 QR file sharing for Linux and Windows, built in Rust. Zero phone app required. 100% local &amp; MIT open-source." />
+<title>Beam: send files between your computers and phones</title>
+<meta name="description" content="Send files between Linux, Windows and Mac computers, encrypted on your own network. Any phone joins with a QR code, no app needed. Free and open source." />
 <meta property="og:type" content="website" />
-<meta property="og:title" content="Beam — AirDrop &amp; 100 MB/s Wi-Fi 6 Sharing for Linux &amp; Windows" />
-<meta property="og:description" content="Native iOS &amp; macOS Share Sheet over AWDL + zero-app 100 MB/s QR Turbo Drop. Built in Rust. MIT licensed." />
-<meta property="og:url" content="https://alonhbd23.github.io/beam/" />
-<meta property="og:image" content="https://alonhbd23.github.io/beam/social-preview.png" />
+<meta property="og:title" content="Beam: send files between your computers and phones" />
+<meta property="og:description" content="Send files between Linux, Windows and Mac computers, encrypted on your own network. Any phone joins with a QR code, no app needed. Free and open source." />
+<meta property="og:url" content="https://albenda.github.io/beam/" />
+<meta property="og:image" content="https://albenda.github.io/beam/social-preview.png" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Beam — AirDrop for Linux &amp; Windows in Rust" />
-<meta name="twitter:description" content="Native iOS &amp; macOS Share Sheet over AWDL + 100 MB/s Wi-Fi 6 QR Drop. Zero phone app required." />
-<meta name="twitter:image" content="https://alonhbd23.github.io/beam/social-preview.png" />
-<link rel="canonical" href="https://alonhbd23.github.io/beam/" />
-<link rel="icon" type="image/svg+xml" href="https://raw.githubusercontent.com/alonhbd23/beam/main/assets/beam.svg" />
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Beam",
-  "operatingSystem": "Linux, Windows 10, Windows 11",
-  "applicationCategory": "UtilitiesApplication",
-  "softwareVersion": "2.1.0",
-  "license": "https://opensource.org/licenses/MIT",
-  "url": "https://alonhbd23.github.io/beam/",
-  "downloadUrl": "https://github.com/alonhbd23/beam/releases/latest",
-  "screenshot": "https://alonhbd23.github.io/beam/social-preview.png",
-  "description": "Native Apple AirDrop (AWDL) and 100 MB/s Wi-Fi 6 QR file sharing for Linux and Windows, written in Rust.",
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  },
-  "author": {
-    "@type": "Person",
-    "name": "Alon Bendavid",
-    "url": "https://github.com/alonhbd23"
-  }
-}
-</script>
+<link rel="canonical" href="https://albenda.github.io/beam/" />
+<link rel="icon" type="image/svg+xml" href="icon.svg" />
 <style>
   :root {
     --bg: #F6F9FE;
@@ -268,7 +240,7 @@
 
   .install-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
     gap: 20px;
   }
   .code-box {
@@ -300,7 +272,7 @@
 
   .shots-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
     gap: 20px;
   }
   .shot-card {
@@ -337,142 +309,98 @@
   @media (max-width: 600px) {
     .shots-grid { grid-template-columns: 1fr; }
   }
+  .get-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px; }
+  .get-grid .btn { width: 100%; margin: 16px 0 14px; }
+  .get-grid .yours { border-color: var(--signal); box-shadow: 0 12px 34px rgba(0, 122, 255, 0.14); }
+  .code-box { padding-top: 44px; overflow-wrap: anywhere; }
+  .note { font-size: 13.5px; color: var(--ink-tertiary); }
+  .shots-grid { align-items: start; }
+  .legal { max-width: 1080px; margin: 0 auto; padding: 0 24px 40px; font-size: 12.5px; color: var(--ink-tertiary); }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+  @media (max-width: 600px) { .nav .btn:not(.btn-primary) { display: none; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 
 <nav class="nav">
   <div class="nav-inner">
-    <a class="brand" href="#">
-      <img src="https://raw.githubusercontent.com/alonhbd23/beam/main/assets/beam.svg" alt="Beam" />
-      <span>Beam</span>
-    </a>
+    <a class="brand" href="#"><img src="icon.svg" alt="" /><span>Beam</span></a>
     <div class="nav-links">
-      <a class="btn" href="https://github.com/alonhbd23/beam/releases/latest">Releases</a>
-      <a class="btn btn-primary" href="https://github.com/alonhbd23/beam" target="_blank" rel="noopener">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.56v-2.01c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-        Star on GitHub
-      </a>
+      <a class="btn" href="https://github.com/albenda/beam">Source code</a>
+      <a class="btn btn-primary" href="#download">Download</a>
     </div>
   </div>
 </nav>
 
 <header class="hero">
-  <div class="eyebrow">
-    <span class="eyebrow-dot"></span>
-    <span>v2.1.0 Open Source · Rust · MIT License</span>
-  </div>
-  <h1>Apple-grade <span>AirDrop</span> for Linux &amp; Windows.</h1>
-  <p class="lead">
-    Show up natively inside your iPhone &amp; Mac Share Sheet on Linux without dropping Wi-Fi — or scan a QR code on Linux &amp; Windows to beam 4K videos at <strong>100 MB/s</strong> with zero phone app.
-  </p>
-
-  <div class="cta-row">
-    <a class="btn btn-primary btn-lg" id="btnDlLinux" href="https://github.com/alonhbd23/beam/releases/latest/download/beam_2.1.0_amd64.deb">
-      ⬇ Download for Linux (.deb Installer)
-    </a>
-    <a class="btn btn-lg" id="btnDlWin" href="https://github.com/alonhbd23/beam/releases/latest/download/Beam-Setup-x86_64.exe">
-      ⬇ Download for Windows (.exe Installer)
-    </a>
-    <a class="btn btn-lg" href="https://github.com/alonhbd23/beam" target="_blank" rel="noopener">
-      View Source on GitHub →
-    </a>
-  </div>
-  <div class="sub-note">100% offline on your local network · Zero cloud servers · Zero file-size limits</div>
-
-  <div class="showcase-frame">
-    <img src="screenshots/beam-demo.gif" alt="Beam Live Demo — 4K Transfer, Turbo QR, and Dark Mode" />
-  </div>
+  <h1>Send files between your <span>computers and phones.</span></h1>
+  <p class="lead">Linux, Windows and Mac find each other on your network. Any phone joins with a QR code, with no app to install.</p>
+  <div class="cta-row"><a class="btn btn-primary btn-lg" href="#download">Download Beam</a></div>
+  <div class="sub-note">Free and open source. No account, no cloud, no size limit.</div>
+  <div class="showcase-frame"><img src="screenshots/light.webp" width="1600" height="1046" alt="Beam's window with three nearby computers. One is asked to accept a file, and both screens show the same six digits." /></div>
 </header>
 
+<main>
 <section class="section">
-  <h2 class="section-title">Three Transports. One Spatial Radar.</h2>
-  <p class="section-sub">Beam automatically pairs native Apple proximity protocols with full-bandwidth Wi-Fi 6 router streaming.</p>
-
+  <h2 class="section-title">How it works</h2>
+  <p class="section-sub">Everything stays on your own network and works without internet.</p>
   <div class="grid-3">
-    <div class="card">
-      <span class="card-tag">Linux ↔ iPhone / iPad / Mac</span>
-      <h3>Native Apple AirDrop (AWDL)</h3>
-      <p>Advertises over Apple Wireless Direct Link (<code>awdl0</code>) and Bluetooth Low Energy so your PC appears directly in the native iOS &amp; macOS Share Sheet — while keeping home Wi-Fi connected.</p>
-    </div>
-    <div class="card">
-      <span class="card-tag green">60–120 MB/s · Linux &amp; Windows</span>
-      <h3>Turbo Wi-Fi 6 QR Drop</h3>
-      <p>Point your iPhone or Android camera at the Turbo QR sheet. Opens an instant Spatial Glass drop UI in mobile Safari/Chrome to stream multi-GB 4K ProRes videos at full router speed.</p>
-    </div>
-    <div class="card">
-      <span class="card-tag">Linux ↔ Windows ↔ Linux</span>
-      <h3>Beam LAN Workstation Mesh</h3>
-      <p>Zero-config UDP discovery and raw TCP streaming across Linux and Windows computers on the same network, complete with trusted-device auto-accept.</p>
-    </div>
+    <div class="card"><h3>Computer to computer</h3><p>Drag files or whole folders onto the other computer. The transfer is encrypted. The first time, both screens show the same six digits, so you know who you are sending to.</p></div>
+    <div class="card"><h3>Phone to computer</h3><p>Point the phone's camera at the code on the screen, and send photos and videos from its browser. This part is not encrypted, so use it on a network you trust.</p></div>
+    <div class="card"><h3>Computer to phone</h3><p>Add files under the same code, and download them on the phone. The code stops working after half an hour without use, or whenever you ask for a new one.</p></div>
   </div>
 </section>
 
-<section class="section">
-  <h2 class="section-title">Install in One Minute</h2>
-  <p class="section-sub">Download prebuilt binaries above or build from source with Cargo.</p>
-
-  <div class="install-grid">
-    <div class="card">
-      <h3>Linux (Ubuntu, Debian, Fedora, Arch)</h3>
-      <p>Double-click <code>beam_2.1.0_amd64.deb</code> above, or install prebuilt binaries on any distro in one line:</p>
-      <div class="code-box" id="codeLinux">
-        <button class="copy-btn" onclick="copyCode('codeLinux', this)">Copy</button>curl -fsSL https://alonhbd23.github.io/beam/install.sh | bash</div>
-    </div>
-
-    <div class="card">
-      <h3>Windows 10 &amp; Windows 11</h3>
-      <p>Download and run <strong><code>Beam-Setup-x86_64.exe</code></strong> above (1-click graphical setup wizard, no admin or Rust needed), or grab the standalone <code>Beam-Portable-x86_64.exe</code> from <a href="https://github.com/alonhbd23/beam/releases/latest" style="color:var(--signal);font-weight:600">Releases</a>.</p>
-      <div class="code-box" id="codeWin">
-        <button class="copy-btn" onclick="copyCode('codeWin', this)">Copy</button>winget / Direct Installer: Beam-Setup-x86_64.exe</div>
-    </div>
+<section class="section" id="download">
+  <h2 class="section-title">Download</h2>
+  <p class="section-sub">Install Beam on each computer. Phones need nothing.</p>
+  <div class="get-grid">
+    <div class="card" data-system="windows"><h3>Windows</h3><p>Windows 10 and 11</p>
+      <a class="btn" href="https://github.com/albenda/beam/releases/latest/download/Beam-Windows-Setup.exe">Download for Windows</a>
+      <p class="note">If a blue SmartScreen window appears, click More info, then Run anyway. Allow Beam on private networks.</p></div>
+    <div class="card" data-system="mac"><h3>Mac</h3><p>macOS 12 or later, Apple silicon and Intel</p>
+      <a class="btn" href="https://github.com/albenda/beam/releases/latest/download/Beam-macOS.dmg">Download for Mac</a>
+      <p class="note">macOS blocks it the first time. Open System Settings, Privacy &amp; Security, and click Open Anyway.</p></div>
+    <div class="card" data-system="linux"><h3>Linux</h3><p>Ubuntu, Debian, Mint</p>
+      <a class="btn" href="https://github.com/albenda/beam/releases/latest/download/Beam-Linux-x86_64.deb">Download the .deb</a>
+      <p class="note">For other distributions:</p>
+      <div class="code-box" id="code"><button class="copy-btn" type="button">Copy</button>curl -fsSL https://albenda.github.io/beam/install.sh | bash</div></div>
   </div>
+  <p class="section-sub" style="margin-top:28px;font-size:14px">The warnings on Windows and Mac appear because the files are not signed with a paid certificate. The code is open, and each release lists checksums.</p>
 </section>
 
 <section class="section">
-  <h2 class="section-title">Designed to Feel Native</h2>
-  <p class="section-sub">Light &amp; Midnight Spatial Glass themes, Apple hardware archetypes, and built-in English + RTL localization.</p>
-
+  <h2 class="section-title">Light, dark, English, Hebrew</h2>
+  <p class="section-sub">Change them with one click.</p>
   <div class="shots-grid">
-    <div class="shot-card">
-      <img src="screenshots/beam-radar-light.png" alt="Beam Light Mode" loading="lazy" />
-      <div class="shot-caption">Spatial Glass Radar — Light Mode</div>
-    </div>
-    <div class="shot-card">
-      <img src="screenshots/beam-radar-dark.png" alt="Beam Midnight Dark Mode" loading="lazy" />
-      <div class="shot-caption">Midnight Spatial Glass — Dark Mode</div>
-    </div>
-    <div class="shot-card">
-      <img src="screenshots/beam-turbo-qr.png" alt="Beam Turbo Wi-Fi 6 QR" loading="lazy" />
-      <div class="shot-caption">100 MB/s Wi-Fi 6 Turbo QR (Zero Phone App)</div>
-    </div>
-    <div class="shot-card">
-      <img src="screenshots/beam-rtl-hebrew.png" alt="Beam Native RTL Support" loading="lazy" />
-      <div class="shot-caption">English (Default) + Native RTL Localization</div>
-    </div>
+    <div class="shot-card"><img src="screenshots/dark.webp" width="1600" height="1046" alt="The dark theme" loading="lazy" /></div>
+    <div class="shot-card"><img src="screenshots/hebrew.webp" width="1600" height="1046" alt="The window in Hebrew, laid out from right to left" loading="lazy" /></div>
   </div>
 </section>
+</main>
 
 <footer>
-  <div>Released under the <strong>MIT License</strong> · Built in Rust by <a href="https://github.com/alonhbd23">Alon Bendavid</a></div>
-  <div><a href="https://github.com/alonhbd23/beam">GitHub</a> &nbsp;·&nbsp; <a href="https://github.com/alonhbd23/beam/releases">Releases</a> &nbsp;·&nbsp; <a href="https://github.com/alonhbd23/beam/issues">Issues</a></div>
+  <div>MIT license. Made by <a href="https://github.com/albenda">Alon Bendavid</a></div>
+  <div><a href="https://github.com/albenda/beam">GitHub</a> &nbsp; <a href="https://github.com/albenda/beam/releases">Releases</a> &nbsp; <a href="https://github.com/albenda/beam/issues">Report a problem</a></div>
 </footer>
+<p class="legal">Mac is a trademark of Apple Inc. Beam is an independent project, not made, approved or supported by Apple.</p>
 
 <script>
-  if (navigator.userAgent.toLowerCase().includes('win')) {
-    const win = document.getElementById('btnDlWin');
-    const lin = document.getElementById('btnDlLinux');
-    win.classList.add('btn-primary');
-    lin.classList.remove('btn-primary');
-    win.parentNode.insertBefore(win, lin);
+  const ua = navigator.userAgent;
+  const phone = /iPhone|iPad|Android/.test(ua);
+  const system = /Windows/.test(ua) ? 'windows' : /Mac/.test(ua) ? 'mac' : 'linux';
+  const card = !phone && document.querySelector(`[data-system="${system}"]`);
+  if (card) {
+    card.classList.add('yours');
+    card.querySelector('.btn').classList.add('btn-primary');
+    card.parentNode.prepend(card);
   }
-  function copyCode(id, btn) {
-    const el = document.getElementById(id).cloneNode(true);
-    el.querySelector('button')?.remove();
-    navigator.clipboard.writeText(el.textContent.trim());
-    btn.textContent = 'Copied!';
-    setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
-  }
+  document.querySelector('.copy-btn').onclick = async (e) => {
+    await navigator.clipboard.writeText('curl -fsSL https://albenda.github.io/beam/install.sh | bash');
+    e.target.textContent = 'Copied';
+    setTimeout(() => { e.target.textContent = 'Copy'; }, 1600);
+  };
 </script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug on Linux, Windows, iOS AirDrop, or Turbo Wi-Fi 6 QR
+description: Something in Beam does not work
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -12,23 +12,26 @@ body:
         - Linux (Fedora / Arch / Other)
         - Windows 11
         - Windows 10
+        - Mac (Apple silicon)
+        - Mac (Intel)
     validations:
       required: true
   - type: dropdown
     id: transport
     attributes:
-      label: Transport Mode
+      label: What were you doing?
       options:
-        - Native Apple AirDrop (AWDL + BLE on Linux)
-        - Turbo Wi-Fi 6 QR Drop (iPhone / Android Camera)
-        - Beam-to-Beam LAN (Linux <-> Windows)
-        - Desktop UI / Window Shell
+        - Sending between computers
+        - Using the phone QR code
+        - AirDrop on Linux
+        - Installing or opening Beam
+        - Something else
     validations:
       required: true
   - type: textarea
     id: details
     attributes:
       label: What happened?
-      description: Steps to reproduce, expected behavior, and Wi-Fi chipset / channel if AirDrop-related.
+      description: What you did, what you expected and what happened. For AirDrop on Linux, add your Wi-Fi card.
     validations:
       required: true

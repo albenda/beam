@@ -1,4 +1,10 @@
-//! Embedded async HTTP + SSE server for Desktop UI (127.0.0.1) and Wi-Fi 6 Turbo Drop (0.0.0.0).
+//! The two small web servers inside Beam.
+//!
+//! * The window's own API, on 127.0.0.1. Any web page open in a browser can also send
+//!   requests there, so every request needs the secret cookie that only the app window has,
+//!   and must name this server as its host.
+//! * The phone page behind the QR code, open to the local network. Its address holds a
+//!   random secret. It is plain HTTP: a phone would reject our certificate.
 
 use std::collections::HashMap;
 use std::io;
@@ -12,10 +18,12 @@ use tokio::net::{TcpListener, TcpStream};
 
 use crate::airdrop_engine::AirDropHandle;
 use crate::embedded_assets;
-use crate::lan_engine::{self, unique_path};
+use crate::files::{self, PartFile};
+use crate::identity;
+use crate::lan_engine;
 use crate::state::{
     AutoAcceptMode, DiscoverMode, HistoryEntry, SharedState, StagedFile, TransferView, now_ms,
-    random_hex,
+    classify_device, clean_label, random_hex, spool_dir,
 };
 use crate::thumb;
 
@@ -60,6 +68,11 @@ enum UiAction {
         id: String,
     },
     ClearHistory,
+    CancelTransfer {
+        id: String,
+    },
+    RenewTurbo,
+    Quit,
     OpenPath {
         path: String,
     },
@@ -74,11 +87,10 @@ pub async fn start_servers(
     airdrop: AirDropHandle,
     ui_dir: PathBuf,
     assets_dir: PathBuf,
-    ui_port: u16,
+    ui_listener: TcpListener,
     turbo_port: u16,
     shutdown: tokio::sync::watch::Receiver<bool>,
 ) -> io::Result<(u16, u16)> {
-    let ui_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, ui_port)).await?;
     let actual_ui_port = ui_listener.local_addr()?.port();
 
     let turbo_listener = match TcpListener::bind((Ipv4Addr::UNSPECIFIED, turbo_port)).await {
@@ -87,7 +99,7 @@ pub async fn start_servers(
     };
     let actual_turbo_port = turbo_listener.local_addr()?.port();
     {
-        state.inner.lock().unwrap().turbo_port = actual_turbo_port;
+        state.lock().turbo_port = actual_turbo_port;
     }
 
     let st1 = state.clone();
@@ -106,7 +118,7 @@ pub async fn start_servers(
                         let ud = ui_dir1.clone();
                         let asd = assets1.clone();
                         tokio::spawn(async move {
-                            let _ = serve_desktop_conn(stream, st, ad, ud, asd).await;
+                            let _ = serve_desktop_conn(stream, actual_ui_port, st, ad, ud, asd).await;
                         });
                     }
                 }
@@ -143,11 +155,43 @@ struct ParsedHead {
     method: String,
     path: String,
     query: HashMap<String, String>,
-    content_length: usize,
+    headers: HashMap<String, String>,
+    /// `None` if the request doesn't say how long its body is.
+    content_length: Option<u64>,
     leftover: Vec<u8>,
 }
 
+impl ParsedHead {
+    fn header(&self, name: &str) -> &str {
+        self.headers.get(name).map(String::as_str).unwrap_or("")
+    }
+    fn cookie(&self, name: &str) -> Option<&str> {
+        self.header("cookie").split(';').find_map(|c| {
+            let (k, v) = c.trim().split_once('=')?;
+            (k == name).then_some(v)
+        })
+    }
+}
+
+const HEAD_TIME: Duration = Duration::from_secs(15);
+/// How long an upload or download may stand still before it counts as broken.
+const STALL_TIME: Duration = Duration::from_secs(45);
+const CHUNK: usize = 256 << 10;
+
+fn stalled() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "stalled")
+}
+
+/// Compares secrets without giving away how much of a guess was right.
+fn same_secret(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
 async fn read_http_head(stream: &mut TcpStream) -> io::Result<ParsedHead> {
+    tokio::time::timeout(HEAD_TIME, read_http_head_inner(stream)).await.map_err(|_| stalled())?
+}
+
+async fn read_http_head_inner(stream: &mut TcpStream) -> io::Result<ParsedHead> {
     let mut buf = Vec::with_capacity(4096);
     let mut chunk = [0u8; 4096];
     let header_end = loop {
@@ -174,19 +218,19 @@ async fn read_http_head(stream: &mut TcpStream) -> io::Result<ParsedHead> {
     let raw_target = parts.next().unwrap_or("/");
     let (raw_path, raw_query) = raw_target.split_once('?').unwrap_or((raw_target, ""));
 
-    let mut content_length = 0usize;
+    let mut headers = HashMap::new();
     for line in lines {
-        if let Some((k, v)) = line.split_once(':')
-            && k.trim().eq_ignore_ascii_case("content-length")
-        {
-            content_length = v.trim().parse().unwrap_or(0);
+        if let Some((k, v)) = line.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
         }
     }
+    let content_length = headers.get("content-length").and_then(|v| v.parse().ok());
 
     Ok(ParsedHead {
         method,
         path: percent_decode(raw_path),
         query: parse_query(raw_query),
+        headers,
         content_length,
         leftover: buf[header_end + 4..].to_vec(),
     })
@@ -233,20 +277,90 @@ fn percent_decode(input: &str) -> String {
 }
 
 async fn read_small_body(stream: &mut TcpStream, head: &ParsedHead) -> io::Result<Vec<u8>> {
-    if head.content_length > 8 * 1024 * 1024 {
+    let len = head.content_length.unwrap_or(0);
+    if len > 8 * 1024 * 1024 {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "body too large"));
     }
+    let len = len as usize;
     let mut body = head.leftover.clone();
-    while body.len() < head.content_length {
-        let mut tmp = vec![0u8; (head.content_length - body.len()).min(16384)];
-        let n = stream.read(&mut tmp).await?;
+    while body.len() < len {
+        let mut tmp = vec![0u8; (len - body.len()).min(16384)];
+        let n = tokio::time::timeout(HEAD_TIME, stream.read(&mut tmp)).await.map_err(|_| stalled())??;
         if n == 0 {
-            break;
+            return Err(io::ErrorKind::UnexpectedEof.into());
         }
         body.extend_from_slice(&tmp[..n]);
     }
-    body.truncate(head.content_length);
+    body.truncate(len);
     Ok(body)
+}
+
+/// Saves a request's body as a file in `dir`. Anything short of the whole body is an error,
+/// and leaves no file behind.
+async fn save_body(
+    stream: &mut TcpStream,
+    head: &ParsedHead,
+    total: u64,
+    dir: &Path,
+    name: &str,
+    mut progress: impl FnMut(u64),
+) -> io::Result<PathBuf> {
+    let mut out = PartFile::create(dir, name).await?;
+    let take = (head.leftover.len() as u64).min(total) as usize;
+    out.write_all(&head.leftover[..take]).await?;
+    let mut received = take as u64;
+    let mut buf = vec![0u8; CHUNK];
+    while received < total {
+        let want = (total - received).min(CHUNK as u64) as usize;
+        let n = tokio::time::timeout(STALL_TIME, stream.read(&mut buf[..want]))
+            .await
+            .map_err(|_| stalled())??;
+        if n == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        out.write_all(&buf[..n]).await?;
+        received += n as u64;
+        progress(received);
+    }
+    out.finish().await
+}
+
+/// Sends one of our two pages. Only the page's own script, marked with a fresh random
+/// number, may run: a name from the network can never become code.
+async fn send_page(stream: &mut TcpStream, html: &[u8], extra: &str) -> io::Result<()> {
+    let nonce = random_hex(16);
+    let html = String::from_utf8_lossy(html).replace("<script", &format!("<script nonce=\"{nonce}\""));
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
+         Content-Security-Policy: default-src 'none'; script-src 'nonce-{nonce}'; \
+         style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; \
+         form-action 'none'; frame-ancestors 'none'\r\n\
+         X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
+         Cache-Control: no-store\r\n{extra}Connection: close\r\n\r\n",
+        html.len()
+    );
+    stream.write_all(head.as_bytes()).await?;
+    stream.write_all(html.as_bytes()).await?;
+    stream.flush().await
+}
+
+/// Whether a request to the local API comes from Beam's own window.
+fn from_our_window(head: &ParsedHead, port: u16, token: &str) -> bool {
+    let ours = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+    // A page elsewhere can point its own domain name at 127.0.0.1; its host gives it away.
+    if !ours.iter().any(|h| h == head.header("host")) {
+        return false;
+    }
+    let origin = head.header("origin");
+    if !origin.is_empty() && !ours.iter().any(|h| origin == format!("http://{h}")) {
+        return false;
+    }
+    head.cookie(&cookie_name(port)).is_some_and(|c| same_secret(c, token))
+}
+
+/// Cookies ignore the port, so two copies of Beam would overwrite each other's.
+fn cookie_name(port: u16) -> String {
+    format!("beam_{port}")
 }
 
 async fn send_response(
@@ -256,7 +370,7 @@ async fn send_response(
     body: &[u8],
 ) -> io::Result<()> {
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes()).await?;
@@ -269,8 +383,13 @@ async fn send_json(stream: &mut TcpStream, status: &str, val: &serde_json::Value
     send_response(stream, status, "application/json; charset=utf-8", &bytes).await
 }
 
+async fn send_error(stream: &mut TcpStream, status: &str, code: &str) -> io::Result<()> {
+    send_json(stream, status, &serde_json::json!({ "ok": false, "error": code })).await
+}
+
 async fn serve_desktop_conn(
     mut stream: TcpStream,
+    port: u16,
     state: SharedState,
     airdrop: AirDropHandle,
     ui_dir: PathBuf,
@@ -278,13 +397,32 @@ async fn serve_desktop_conn(
 ) -> io::Result<()> {
     let _ = stream.set_nodelay(true);
     let head = read_http_head(&mut stream).await?;
+    let token = { state.lock().ui_token.clone() };
+
+    // The app opens "/?key=SECRET" once. The key moves into a cookie that no other site can
+    // send or read, and out of the address.
+    if head.method == "GET" && head.path == "/" && let Some(key) = head.query.get("key") {
+        if !same_secret(key, &token) {
+            return send_response(&mut stream, "403 Forbidden", "text/plain", b"Open Beam from its icon.").await;
+        }
+        let answer = format!(
+            "HTTP/1.1 303 See Other\r\nLocation: /\r\nSet-Cookie: {}={token}; Path=/; HttpOnly; SameSite=Strict\r\n\
+             Referrer-Policy: no-referrer\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            cookie_name(port)
+        );
+        stream.write_all(answer.as_bytes()).await?;
+        return stream.flush().await;
+    }
+    if !from_our_window(&head, port, &token) {
+        return send_response(&mut stream, "403 Forbidden", "text/plain", b"Open Beam from its icon.").await;
+    }
 
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/") | ("GET", "/index.html") => {
             let html = tokio::fs::read(ui_dir.join("desktop.html"))
                 .await
                 .unwrap_or_else(|_| embedded_assets::DESKTOP_HTML.to_vec());
-            send_response(&mut stream, "200 OK", "text/html; charset=utf-8", &html).await
+            send_page(&mut stream, &html, "").await
         }
         ("GET", "/assets/beam.svg") => {
             let svg = tokio::fs::read(assets_dir.join("beam.svg"))
@@ -375,71 +513,26 @@ async fn serve_desktop_conn(
                 }
             }
         }
+        // A window without access to real file paths (Edge, Chrome) hands files over here,
+        // then names the returned paths in one action.
         ("POST", "/api/browser-upload") => {
-            let file_name = head
-                .query
-                .get("name")
-                .cloned()
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| "upload.bin".into());
-            let mode = head
-                .query
-                .get("mode")
-                .cloned()
-                .unwrap_or_else(|| "stage".into());
-            let peer_id = head.query.get("peer_id").cloned().unwrap_or_default();
-
-            let spool_dir = std::env::temp_dir().join("beam-outbound");
-            let _ = tokio::fs::create_dir_all(&spool_dir).await;
-            let dest = unique_path(&spool_dir, &file_name);
-            let mut out = tokio::fs::File::create(&dest).await?;
-            let total = head.content_length;
-            let mut received = 0usize;
-            if !head.leftover.is_empty() {
-                let take = head.leftover.len().min(total);
-                out.write_all(&head.leftover[..take]).await?;
-                received += take;
-            }
-            let mut buf = vec![0u8; 256 << 10];
-            while received < total {
-                let want = (total - received).min(buf.len());
-                let n = stream.read(&mut buf[..want]).await?;
-                if n == 0 {
-                    break;
-                }
-                out.write_all(&buf[..n]).await?;
-                received += n;
-            }
-            out.flush().await?;
-            let saved_str = dest.display().to_string();
-
-            let act = if mode == "send" && !peer_id.is_empty() {
-                UiAction::Send {
-                    peer_id,
-                    paths: vec![saved_str.clone()],
-                    urls: Vec::new(),
-                }
-            } else {
-                UiAction::StageFiles {
-                    paths: vec![saved_str.clone()],
-                }
+            let name = head.query.get("name").cloned().unwrap_or_default();
+            let Some(total) = head.content_length else {
+                return send_error(&mut stream, "411 Length Required", "no_length").await;
             };
-            match handle_action(&state, &airdrop, act).await {
-                Ok(msg) => {
-                    send_json(
-                        &mut stream,
-                        "200 OK",
-                        &serde_json::json!({ "ok": true, "path": saved_str, "message": msg }),
-                    )
-                    .await
+            // A folder of its own keeps the file's exact name.
+            let dir = spool_dir().join(random_hex(8));
+            tokio::fs::create_dir_all(&dir).await?;
+            #[cfg(unix)]
+            std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+            match save_body(&mut stream, &head, total, &dir, &name, |_| {}).await {
+                Ok(path) => {
+                    let path = path.display().to_string();
+                    send_json(&mut stream, "200 OK", &serde_json::json!({ "ok": true, "path": path })).await
                 }
-                Err(err) => {
-                    send_json(
-                        &mut stream,
-                        "400 Bad Request",
-                        &serde_json::json!({ "ok": false, "error": err }),
-                    )
-                    .await
+                Err(e) => {
+                    let _ = tokio::fs::remove_dir_all(&dir).await;
+                    send_error(&mut stream, "500 Internal Server Error", &e.to_string()).await
                 }
             }
         }
@@ -490,18 +583,18 @@ async fn handle_action(
             accept,
             trust_sender,
         } => {
-            let pending = { state.inner.lock().unwrap().incoming.remove(&id) };
+            let pending = { state.lock().incoming.remove(&id) };
             if let Some(mut p) = pending {
-                if accept && trust_sender {
+                if accept && trust_sender && p.view.can_trust {
                     state.trust_device(&p.view.sender_key, &p.view.sender_name, true);
                 }
                 if let Some(reply) = p.reply.take() {
                     let _ = reply.send(accept);
                 }
                 state.broadcast_state();
-                Ok(if accept { "אושר" } else { "נדחה" }.into())
+                Ok("ok".into())
             } else {
-                Err("הבקשה כבר נענתה או פג זמנה".into())
+                Err("prompt_gone".into())
             }
         }
         UiAction::Send {
@@ -509,27 +602,18 @@ async fn handle_action(
             paths,
             urls,
         } => {
-            let peer = {
-                state
-                    .inner
-                    .lock()
-                    .unwrap()
-                    .peers
-                    .get(&peer_id)
-                    .cloned()
-                    .ok_or_else(|| "המכשיר שנבחר כבר אינו בטווח".to_string())?
-            };
+            let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
             let path_bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
             if peer.transport == "airdrop" {
                 airdrop.send_to_peer(peer, path_bufs, urls).await?;
             } else {
-                lan_engine::send_lan_files(state.clone(), peer, path_bufs).await?;
+                lan_engine::send(state.clone(), peer, path_bufs, urls).await?;
             }
-            Ok("השליחה התחילה".into())
+            Ok("ok".into())
         }
         UiAction::Scan => {
             state.scan_trigger.notify_one();
-            Ok("סורק מכשירי AirDrop קרובים…".into())
+            Ok("ok".into())
         }
         UiAction::SetSettings {
             name,
@@ -540,8 +624,8 @@ async fn handle_action(
         } => {
             let mut need_reload = false;
             {
-                let mut s = state.inner.lock().unwrap();
-                if let Some(n) = name.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+                let mut s = state.lock();
+                if let Some(n) = name.as_deref().and_then(clean_label)
                     && s.device_name != n
                 {
                     s.device_name = n;
@@ -556,7 +640,7 @@ async fn handle_action(
                 if let Some(aa) = auto_accept {
                     s.auto_accept = aa;
                 }
-                if let Some(th) = theme {
+                if let Some(th) = theme.filter(|t| matches!(t.as_str(), "light" | "dark")) {
                     s.theme = th;
                 }
                 if let Some(lang) = language.filter(|l| matches!(l.as_str(), "en" | "he")) {
@@ -568,15 +652,18 @@ async fn handle_action(
                 state.reload_receiver.notify_one();
             }
             state.broadcast_state();
-            Ok("Saved".into())
+            Ok("ok".into())
         }
         UiAction::ToggleTrust { key, name, trusted } => {
-            state.trust_device(&key, &name, trusted);
-            Ok("עודכן".into())
+            if state.trust_device(&key, &name, trusted) {
+                Ok("ok".into())
+            } else {
+                Err("cannot_trust".into())
+            }
         }
         UiAction::StageFiles { paths } => {
             {
-                let mut s = state.inner.lock().unwrap();
+                let mut s = state.lock();
                 for p_str in paths {
                     let p = PathBuf::from(&p_str);
                     if let Ok(meta) = std::fs::metadata(&p)
@@ -596,11 +683,11 @@ async fn handle_action(
                 }
             }
             state.broadcast_state();
-            Ok("הקבצים מוכנים להורדה מהירה בטלפון".into())
+            Ok("ok".into())
         }
         UiAction::RemoveStaged { id } => {
             {
-                let mut s = state.inner.lock().unwrap();
+                let mut s = state.lock();
                 if id == "*" {
                     s.staged.clear();
                 } else {
@@ -608,94 +695,118 @@ async fn handle_action(
                 }
             }
             state.broadcast_state();
-            Ok("הוסר".into())
+            Ok("ok".into())
         }
         UiAction::ClearHistory => {
             {
-                state.inner.lock().unwrap().history.clear();
+                state.lock().history.clear();
             }
             state.save_history();
             state.broadcast_state();
-            Ok("ההיסטוריה נוקתה".into())
+            Ok("ok".into())
+        }
+        UiAction::CancelTransfer { id } => {
+            let signal = state.lock().cancels.get(&id).cloned();
+            match signal {
+                Some(n) => {
+                    n.notify_one();
+                    Ok("ok".into())
+                }
+                None => Err("transfer_gone".into()),
+            }
+        }
+        UiAction::RenewTurbo => {
+            state.renew_turbo();
+            Ok("ok".into())
+        }
+        UiAction::Quit => {
+            state.quit.notify_one();
+            Ok("ok".into())
         }
         UiAction::OpenPath { path } => {
-            open_system_target(&path);
-            Ok("Opened".into())
+            let (is_file, is_link) = on_screen(state, &path);
+            if is_link && (path.starts_with("https://") || path.starts_with("http://")) {
+                open_system_target(&path);
+            } else if is_file {
+                let p = Path::new(&path);
+                if !p.exists() {
+                    return Err("file_gone".into());
+                }
+                // Never start a program that someone just sent: show where it is instead.
+                if files::runs_code(p) {
+                    reveal_in_file_manager(p);
+                    return Err("program_not_opened".into());
+                }
+                open_system_target(&path);
+            } else {
+                return Err("file_gone".into());
+            }
+            Ok("ok".into())
         }
         UiAction::RevealPath { path } => {
+            if !on_screen(state, &path).0 || !Path::new(&path).exists() {
+                return Err("file_gone".into());
+            }
             reveal_in_file_manager(Path::new(&path));
-            Ok("Revealed".into())
+            Ok("ok".into())
         }
         UiAction::OpenDownloads => {
-            let dir = { state.inner.lock().unwrap().download_dir.clone() };
+            let dir = { state.lock().download_dir.clone() };
             open_system_target(&dir.display().to_string());
-            Ok("Downloads opened".into())
+            Ok("ok".into())
         }
     }
 }
 
+/// Whether `target` is a file, or a link, of a transfer that Beam itself made. Nothing else
+/// can be opened through the API.
+fn on_screen(state: &SharedState, target: &str) -> (bool, bool) {
+    let s = state.lock();
+    let has = |v: &Vec<String>| v.iter().any(|x| x == target);
+    (
+        s.history.iter().any(|h| has(&h.paths)) || s.transfers.iter().any(|t| has(&t.saved_paths)),
+        s.history.iter().any(|h| has(&h.urls)) || s.transfers.iter().any(|t| has(&t.urls)),
+    )
+}
+
 fn open_system_target(target: &str) {
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", target])
-            .spawn();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open").arg(target).spawn();
-    }
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let _ = opener::open(target);
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    spawn_and_forget(std::process::Command::new("xdg-open").arg(target));
+}
+
+/// Starts a helper program and collects it when it ends, so none stays behind as a zombie.
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn spawn_and_forget(cmd: &mut std::process::Command) {
+    if let Ok(mut child) = cmd.spawn() {
+        std::thread::spawn(move || child.wait());
     }
 }
 
 fn reveal_in_file_manager(path: &Path) {
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("explorer.exe")
-            .arg(format!("/select,{}", path.display()))
-            .spawn();
-        return;
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open")
-            .arg("-R")
-            .arg(path)
-            .spawn();
-        return;
-    }
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let _ = opener::reveal(path);
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         if let Ok(abs) = std::path::absolute(path)
             && let Ok(uri) = url::Url::from_file_path(&abs)
         {
-            let arg = format!("[\"{}\"]", uri.as_str());
-            let ok = std::process::Command::new("gdbus")
-                .args([
-                    "call",
-                    "--session",
-                    "--dest",
-                    "org.freedesktop.FileManager1",
-                    "--object-path",
-                    "/org/freedesktop/FileManager1",
-                    "--method",
-                    "org.freedesktop.FileManager1.ShowItems",
-                    &arg,
-                    "",
-                ])
+            let shown = std::process::Command::new("gdbus")
+                .args(["call", "--session", "--dest", "org.freedesktop.FileManager1"])
+                .args(["--object-path", "/org/freedesktop/FileManager1"])
+                .args(["--method", "org.freedesktop.FileManager1.ShowItems"])
+                .arg(format!("[\"{}\"]", uri.as_str().replace('\'', "%27")))
+                .arg("")
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .status()
                 .is_ok_and(|s| s.success());
-            if ok {
+            if shown {
                 return;
             }
         }
-        let dir = path.parent().unwrap_or(path);
-        let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+        spawn_and_forget(std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(path)));
     }
 }
 
@@ -716,9 +827,23 @@ async fn serve_turbo_conn(
         return send_response(&mut stream, "200 OK", "image/svg+xml", &svg).await;
     }
 
-    let expected_token = { state.inner.lock().unwrap().turbo_token.clone() };
-    let prefix = format!("/drop/{expected_token}");
-    if !head.path.starts_with(&prefix) {
+    // "/drop/SECRET/rest"
+    let (token, sub) = match head.path.strip_prefix("/drop/") {
+        Some(rest) => match rest.find('/') {
+            Some(i) => rest.split_at(i),
+            None => (rest, ""),
+        },
+        None => ("", ""),
+    };
+    let allowed = {
+        let mut s = state.lock();
+        let ok = s.mode != DiscoverMode::Off && same_secret(token, &s.turbo_token);
+        if ok {
+            s.turbo_used = Instant::now();
+        }
+        ok
+    };
+    if !allowed {
         return send_response(
             &mut stream,
             "403 Forbidden",
@@ -728,17 +853,16 @@ async fn serve_turbo_conn(
         .await;
     }
 
-    let sub = &head.path[prefix.len()..];
     match (head.method.as_str(), sub) {
         ("GET", "") | ("GET", "/") => {
             let html = tokio::fs::read(ui_dir.join("mobile.html"))
                 .await
                 .unwrap_or_else(|_| embedded_assets::MOBILE_HTML.to_vec());
-            send_response(&mut stream, "200 OK", "text/html; charset=utf-8", &html).await
+            send_page(&mut stream, &html, "").await
         }
         ("GET", "/staged") => {
             let (dev_name, staged) = {
-                let s = state.inner.lock().unwrap();
+                let s = state.lock();
                 (s.device_name.clone(), s.staged.clone())
             };
             send_json(
@@ -754,10 +878,7 @@ async fn serve_turbo_conn(
         ("GET", s) if s.starts_with("/download/") => {
             let fid = &s["/download/".len()..];
             let found = {
-                state
-                    .inner
-                    .lock()
-                    .unwrap()
+                state.lock()
                     .staged
                     .iter()
                     .find(|f| f.id == fid)
@@ -767,19 +888,33 @@ async fn serve_turbo_conn(
                 return send_response(&mut stream, "404 Not Found", "text/plain", b"File not found")
                     .await;
             };
-            let mut file = tokio::fs::File::open(&path).await?;
-            let safe_name = name.replace('"', "_");
+            let (Ok(mut file), Ok(meta)) =
+                (tokio::fs::File::open(&path).await, tokio::fs::metadata(&path).await)
+            else {
+                return send_response(&mut stream, "404 Not Found", "text/plain", b"File not found")
+                    .await;
+            };
+            // The file may have changed since it was queued.
+            let size = if meta.is_file() { meta.len() } else { size };
             let hdr = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {size}\r\nContent-Disposition: attachment; filename=\"{safe_name}\"\r\nConnection: close\r\n\r\n"
+                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {size}\r\n\
+                 Content-Disposition: {}\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+                attachment(&name)
             );
             stream.write_all(hdr.as_bytes()).await?;
-            let mut buf = vec![0u8; 256 << 10];
-            loop {
-                let n = file.read(&mut buf).await?;
+            let mut buf = vec![0u8; CHUNK];
+            let mut left = size;
+            while left > 0 {
+                let want = left.min(CHUNK as u64) as usize;
+                let n = file.read(&mut buf[..want]).await?;
                 if n == 0 {
                     break;
                 }
-                stream.write_all(&buf[..n]).await?;
+                tokio::time::timeout(STALL_TIME, stream.write_all(&buf[..n]))
+                    .await
+                    .map_err(|_| stalled())??;
+                left -= n as u64;
+                state.lock().turbo_used = Instant::now();
             }
             stream.flush().await
         }
@@ -790,19 +925,21 @@ async fn serve_turbo_conn(
                 .cloned()
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| "turbo-upload.bin".into());
+            let Some(total) = head.content_length else {
+                return send_error(&mut stream, "411 Length Required", "no_length").await;
+            };
+            let file_name = files::safe_name(&file_name);
             let sender_label = head
                 .query
                 .get("sender")
-                .cloned()
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| format!("iPhone · {}", peer_addr.ip()));
-            let total = head.content_length as u64;
-            let download_dir = { state.inner.lock().unwrap().download_dir.clone() };
-            let dest = unique_path(&download_dir, &file_name);
+                .and_then(|s| clean_label(s))
+                .unwrap_or_else(|| format!("Phone · {}", peer_addr.ip()));
+            let device_kind = classify_device(&sender_label, "").to_string();
+            let download_dir = { state.lock().download_dir.clone() };
 
             let tid = format!("turbo-{}", random_hex(5));
             {
-                let mut s = state.inner.lock().unwrap();
+                let mut s = state.lock();
                 s.transfers.insert(
                     0,
                     TransferView {
@@ -810,8 +947,8 @@ async fn serve_turbo_conn(
                         peer_id: None,
                         direction: "receive".into(),
                         peer_name: sender_label.clone(),
-                        peer_model: "Turbo Wi-Fi 6".into(),
-                        device_kind: "iphone".into(),
+                        peer_model: "QR".into(),
+                        device_kind: device_kind.clone(),
                         transport: "turbo".into(),
                         status: "transferring".into(),
                         bytes_done: 0,
@@ -823,6 +960,7 @@ async fn serve_turbo_conn(
                         saved_paths: Vec::new(),
                         urls: Vec::new(),
                         error: None,
+                        code: None,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -833,34 +971,40 @@ async fn serve_turbo_conn(
             }
             state.broadcast_state();
 
-            let mut out = tokio::fs::File::create(&dest).await?;
-            let mut received = 0u64;
-            if !head.leftover.is_empty() {
-                let take = head.leftover.len().min(head.content_length);
-                out.write_all(&head.leftover[..take]).await?;
-                received += take as u64;
-            }
-            let mut buf = vec![0u8; 256 << 10];
+            let cancel = state.cancellable(&tid);
             let mut last_emit = Instant::now();
-            while received < total {
-                let want = ((total - received) as usize).min(buf.len());
-                let n = stream.read(&mut buf[..want]).await?;
-                if n == 0 {
-                    break;
+            let saved = tokio::select! {
+                r = save_body(&mut stream, &head, total, &download_dir, &file_name, |received| {
+                    if last_emit.elapsed() >= Duration::from_millis(100) {
+                        last_emit = Instant::now();
+                        state.update_transfer_progress(&tid, received, Some(total), Some(&file_name));
+                    }
+                }) => r,
+                _ = cancel.notified() => {
+                    state.end_transfer(&tid, "cancelled", None);
+                    return send_error(&mut stream, "409 Conflict", "cancelled").await;
                 }
-                out.write_all(&buf[..n]).await?;
-                received += n as u64;
-                if last_emit.elapsed() >= Duration::from_millis(70) || received == total {
-                    last_emit = Instant::now();
-                    state.update_transfer_progress(&tid, received, Some(total), Some(&file_name));
+            };
+            let dest = match saved {
+                Ok(d) => d,
+                Err(e) => {
+                    let code = match e.kind() {
+                        io::ErrorKind::StorageFull => "disk_full",
+                        io::ErrorKind::PermissionDenied => "no_permission",
+                        io::ErrorKind::TimedOut => "stalled",
+                        _ => "interrupted",
+                    };
+                    state.end_transfer(&tid, "failed", Some(code.into()));
+                    return send_error(&mut stream, "500 Internal Server Error", code).await;
                 }
-            }
-            out.flush().await?;
+            };
+            let received = total;
 
             let thumb_uri = thumb::make_data_uri(&dest).await;
             let saved_str = dest.display().to_string();
             {
-                let mut s = state.inner.lock().unwrap();
+                let mut s = state.lock();
+                s.cancels.remove(&tid);
                 if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
                     t.status = "completed".into();
                     t.bytes_done = received;
@@ -874,8 +1018,8 @@ async fn serve_turbo_conn(
                 id: tid,
                 direction: "receive".into(),
                 peer_name: sender_label,
-                peer_model: "Turbo Wi-Fi 6".into(),
-                device_kind: "iphone".into(),
+                peer_model: "QR".into(),
+                device_kind: device_kind.clone(),
                 transport: "turbo".into(),
                 summary: file_name,
                 total_bytes: received,
@@ -888,10 +1032,132 @@ async fn serve_turbo_conn(
             send_json(
                 &mut stream,
                 "200 OK",
-                &serde_json::json!({ "ok": true, "saved": saved_str, "bytes": received }),
+                &serde_json::json!({ "ok": true, "bytes": received }),
             )
             .await
         }
         _ => send_response(&mut stream, "404 Not Found", "text/plain", b"Not Found").await,
+    }
+}
+
+/// A download header that keeps names in Hebrew, or any script, intact.
+fn attachment(name: &str) -> String {
+    let plain: String = name
+        .chars()
+        .map(|c| if c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '%') || c == ' ' { c } else { '_' })
+        .collect();
+    let mut encoded = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_') {
+            encoded.push(b as char);
+        } else {
+            encoded.push_str(&format!("%{b:02X}"));
+        }
+    }
+    format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{encoded}")
+}
+
+/// The window address of a copy of Beam that this user already runs. A copy of another version
+/// was left running by an update: it is closed, so that the new one takes its place.
+pub async fn running_window_url() -> Option<String> {
+    let text = std::fs::read_to_string(crate::state::session_path()).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let port = u16::try_from(v["port"].as_u64()?).ok()?;
+    let key = v["key"].as_str()?;
+    if ask_engine(port, key, "GET", "/api/state", "").await? != 200 {
+        return None;
+    }
+    if v["version"] == env!("CARGO_PKG_VERSION") {
+        return Some(window_url(port, key));
+    }
+    ask_engine(port, key, "POST", "/api/action", r#"{"action":"quit"}"#).await?;
+    for _ in 0..50 {
+        if TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.is_err() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(60)).await;
+    }
+    None
+}
+
+/// Sends one request to a running engine and returns the status of its answer.
+async fn ask_engine(port: u16, key: &str, method: &str, path: &str, body: &str) -> Option<u16> {
+    let ask = async {
+        let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.ok()?;
+        let req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nCookie: {}={key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            cookie_name(port),
+            body.len()
+        );
+        s.write_all(req.as_bytes()).await.ok()?;
+        let mut start = [0u8; 12];
+        s.read_exact(&mut start).await.ok()?;
+        std::str::from_utf8(&start).ok()?.strip_prefix("HTTP/1.1 ")?.parse().ok()
+    };
+    tokio::time::timeout(Duration::from_secs(2), ask).await.ok()?
+}
+
+pub fn window_url(port: u16, key: &str) -> String {
+    format!("http://127.0.0.1:{port}/?key={key}")
+}
+
+/// Tells the app windows of this user, and nobody else, how to reach this engine.
+pub fn write_session(port: u16, key: &str) -> io::Result<()> {
+    let info = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "pid": std::process::id(),
+        "port": port,
+        "key": key,
+        "url": window_url(port, key),
+        "cookie": format!("{}={key}", cookie_name(port)),
+    });
+    identity::write_private(&crate::state::session_path(), info.to_string().as_bytes())
+}
+
+/// Removes the session file, unless a newer engine has already written its own.
+pub fn remove_session() {
+    let path = crate::state::session_path();
+    let ours = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .is_some_and(|v| v["pid"] == std::process::id());
+    if ours {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn head(pairs: &[(&str, &str)]) -> ParsedHead {
+        ParsedHead {
+            method: "POST".into(),
+            path: "/".into(),
+            query: HashMap::new(),
+            headers: pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            content_length: None,
+            leftover: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn only_our_own_window_gets_in() {
+        let ok = [("host", "127.0.0.1:5"), ("cookie", "a=b; beam_5=secret")];
+        assert!(from_our_window(&head(&ok), 5, "secret"));
+        assert!(!from_our_window(&head(&ok), 5, "other!"));
+        for (k, v) in [("host", "evil.example"), ("origin", "https://evil.example"), ("origin", "null")] {
+            let mut h = head(&ok);
+            h.headers.insert(k.into(), v.into());
+            assert!(!from_our_window(&h, 5, "secret"), "{k}: {v}");
+        }
+        assert!(!from_our_window(&head(&[("host", "127.0.0.1:5")]), 5, "secret"));
+    }
+
+    #[test]
+    fn download_names_stay_whole_and_cannot_add_headers() {
+        let h = attachment("תמונה\r\nX: 1\".jpg");
+        assert!(!h.contains('\r') && !h.contains('\n') && h.is_ascii());
+        assert!(h.contains("filename*=UTF-8''%D7%AA"));
     }
 }

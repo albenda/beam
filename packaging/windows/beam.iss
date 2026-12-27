@@ -1,7 +1,9 @@
 #define MyAppName "Beam"
-#define MyAppVersion "2.1.0"
+#ifndef MyAppVersion
+  #error Pass the version: ISCC /DMyAppVersion=1.2.3
+#endif
 #define MyAppPublisher "Alon Bendavid"
-#define MyAppURL "https://alonhbd23.github.io/beam/"
+#define MyAppURL "https://github.com/albenda/beam"
 #define MyAppExeName "beam-engine.exe"
 
 [Setup]
@@ -10,15 +12,15 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
-AppSupportURL=https://github.com/alonhbd23/beam/issues
-AppUpdatesURL=https://github.com/alonhbd23/beam/releases
+AppSupportURL=https://github.com/albenda/beam/issues
+AppUpdatesURL=https://github.com/albenda/beam/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist
-OutputBaseFilename=Beam-Setup-x86_64
+OutputBaseFilename=Beam-Windows-Setup
 SetupIconFile=..\..\assets\beam.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
@@ -32,6 +34,7 @@ CloseApplications=force
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "hebrew"; MessagesFile: "compiler:Languages\Hebrew.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -41,6 +44,7 @@ Source: "..\..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignorev
 Source: "..\..\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--open-window"; WorkingDir: "{app}"; IconFilename: "{app}\assets\beam.ico"

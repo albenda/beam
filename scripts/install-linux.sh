@@ -46,8 +46,8 @@ cat > "${APP_DIR}/beam.desktop" <<EOF
 Type=Application
 Version=1.0
 Name=Beam
-GenericName=AirDrop & Local File Sharing
-Comment=Share files instantly with iPhone, iPad, Mac, Linux, and Windows
+GenericName=File Sharing
+Comment=Send files to nearby computers and phones
 Exec=${BIN_DIR}/beam %F
 Icon=beam
 Terminal=false
@@ -61,15 +61,14 @@ update-desktop-database "${APP_DIR}" >/dev/null 2>&1 || true
 
 cat > "${SYSTEMD_DIR}/beam-engine.service" <<EOF
 [Unit]
-Description=Beam AirDrop & Wi-Fi 6 Turbo Engine
+Description=Beam file sharing
 After=network.target
 
 [Service]
 Type=simple
 Environment=BEAM_ROOT=${SHARE_DIR}
-Environment=BEAM_TURBO_PORT=28005
 ExecStart=${BIN_DIR}/beam-engine
-Restart=always
+Restart=on-failure
 RestartSec=2
 
 [Install]
@@ -77,11 +76,17 @@ WantedBy=default.target
 EOF
 
 systemctl --user daemon-reload || true
-systemctl --user enable --now beam-engine.service || true
+systemctl --user enable beam-engine.service || true
+systemctl --user restart beam-engine.service || true
 
 echo ""
-echo "Beam installed successfully!"
-echo "  • Launch desktop UI:  ${BIN_DIR}/beam"
-echo "  • Optional (for native Apple AWDL AirDrop radio, ensure owlyd D-Bus service is installed; see README.md)"
-echo "  • Optional (if UFW firewall is enabled, allow Turbo Wi-Fi 6 QR + LAN port):"
-echo "      sudo ufw allow 28005/tcp && sudo ufw allow 47820/udp"
+echo "Beam is installed."
+echo "  Open it from the applications menu, or run: ${BIN_DIR}/beam"
+if ! python3 -c 'import gi; gi.require_version("WebKit2", "4.1")' 2>/dev/null; then
+  echo "  For its own window it needs GTK and WebKit; until then it opens in the browser:"
+  echo "    Ubuntu, Debian: sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
+  echo "    Fedora:         sudo dnf install python3-gobject gtk3 webkit2gtk4.1"
+  echo "    Arch:           sudo pacman -S python-gobject gtk3 webkit2gtk-4.1"
+fi
+echo "  With a firewall, open Beam's ports. For ufw:"
+echo "    sudo ufw allow 28005/tcp && sudo ufw allow 47820"

@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>Beam</title>
+<link rel="icon" href="/assets/beam.svg" />
 <style>
   :root {
     --beam-canvas: #F2F5FA;
@@ -192,10 +193,6 @@
   .status-dot.ready {
     background: var(--beam-emerald);
     box-shadow: 0 0 0 3px var(--beam-emerald-soft);
-  }
-  .status-dot.offline {
-    background: var(--beam-coral);
-    box-shadow: 0 0 0 3px var(--beam-coral-soft);
   }
   .status-dot.scanning {
     background: var(--beam-signal);
@@ -692,6 +689,8 @@
     color: var(--beam-ink-tertiary);
     gap: 8px;
   }
+  .island-meta > span { white-space: nowrap; }
+  .island-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; }
   .island-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
   /* ---------- Bottom Dock Controls ---------- */
@@ -1014,6 +1013,12 @@
       transition-duration: 120ms !important;
     }
   }
+  .pair-code-box {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-radius: 14px; font-size: 13px; font-weight: 600;
+    background: color-mix(in srgb, var(--beam-blue, #007AFF) 10%, transparent);
+  }
+  .pair-code { font-size: 26px; letter-spacing: 0.06em; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -1024,11 +1029,11 @@
       <img src="/assets/beam.svg" alt="Beam" class="brand-logo" />
       <div class="brand-titles">
         <div class="brand-name">Beam</div>
-        <div class="brand-sub" id="brandSub">AirDrop &amp; Instant Sharing</div>
+        <div class="brand-sub" id="brandSub"></div>
       </div>
       <button class="radio-pill" id="radioPill">
         <span class="status-dot" id="radioDot"></span>
-        <span id="radioText">Starting AirDrop…</span>
+        <span id="radioText">…</span>
       </button>
     </div>
 
@@ -1043,7 +1048,7 @@
       </button>
       <button class="btn btn-subtle" id="btnTurboQr">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M18 18h3v3h-3z"/><path d="M18 14h3"/><path d="M14 18v3"/></svg>
-        <span>Turbo QR</span>
+        <span id="lblPhone">Phone QR</span>
       </button>
       <button class="btn" id="btnHistory">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
@@ -1069,7 +1074,7 @@
 
     <div class="stage-header" id="stageHeader">
       <div id="queuedBannerSlot"></div>
-      <div class="stage-hint" id="stageHint">Looking for nearby AirDrop devices…</div>
+      <div class="stage-hint" id="stageHint"></div>
     </div>
 
     <div class="peers-arena" id="peersArena"></div>
@@ -1077,11 +1082,11 @@
 
     <div class="self-node">
       <div class="self-orb" id="selfOrb">
-        <img src="/assets/devices/pc-workstation.svg" alt="My Computer" />
+        <img id="selfArt" src="/assets/devices/pc-workstation.svg" alt="" />
         <span class="self-online-dot"></span>
       </div>
       <div class="self-label-pill" id="selfNameBtn">
-        <span id="selfNameText">Discoverable as "Beam"</span>
+        <span id="selfNameText">Beam</span>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
       </div>
     </div>
@@ -1100,9 +1105,9 @@
     <div class="dock-group">
       <span class="dock-label" id="lblOnReceive">Incoming:</span>
       <div class="segmented" id="segAuto">
-        <button class="seg-btn" data-auto="always" id="segAutoAll">Auto-Accept All</button>
+        <button class="seg-btn" data-auto="always" id="segAutoAll">Accept All</button>
         <button class="seg-btn" data-auto="trusted" id="segAutoTrusted">Trusted Devices</button>
-        <button class="seg-btn" data-auto="ask" id="segAutoAsk">Ask Every Time</button>
+        <button class="seg-btn" data-auto="ask" id="segAutoAsk">Always Ask</button>
       </div>
     </div>
 
@@ -1111,6 +1116,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
         <span id="lblDownloads">Downloads</span>
       </button>
+      <button class="btn" id="btnQuit">Quit Beam</button>
     </div>
   </footer>
 </div>
@@ -1125,7 +1131,39 @@
 (() => {
   const I18N = {
     en: {
-      brandSub: 'AirDrop & Instant Sharing',
+      cancelled: 'Cancelled',
+      cancelTransfer: 'Cancel transfer',
+      quit: 'Quit Beam',
+      lanModel: 'Beam · Local network',
+      codeReceive: 'Does the other screen show the same code?',
+      codeSend: (c) => `Code on both screens: ${c}`,
+      newCode: 'New code',
+      newCodeToast: 'The old code no longer works',
+      qrNote: 'Anyone with this code who is on your Wi-Fi can send you files. Transfers with a phone are not encrypted, so use it on a network you trust.',
+      qrOff: 'Receiving is Off, so the code does not work right now.',
+      notifyIncoming: (n) => `${n} wants to share`,
+      notifyDone: (n) => `Received from ${n}`,
+      errors: {
+        prompt_gone: 'This request was already answered or has expired',
+        peer_gone: 'That device is no longer in range',
+        nothing_to_send: 'Nothing to send',
+        too_many_files: 'Too many files in one go. Zip the folder first',
+        bad_link: 'Only web links can be sent',
+        file_gone: 'The file is no longer there',
+        program_not_opened: 'This is a program, so Beam shows it in its folder instead of running it',
+        airdrop_not_ready: 'The AirDrop radio is not ready. Use the QR code instead',
+        cannot_trust: 'AirDrop does not prove who is sending, so it always asks',
+        transfer_gone: 'That transfer already ended',
+        withdrawn: 'The sender gave up',
+        stalled: 'The connection stopped responding',
+        unreachable: 'Could not reach that device. Check its firewall',
+        interrupted: 'The connection was cut',
+        disk_full: 'The disk is full',
+        no_permission: 'Beam may not write there',
+        wrong_device: 'Another device answered in its place. Nothing was sent',
+        file_changed: 'The file changed while it was being sent',
+      },
+      brandSub: 'Share files with nearby devices',
       sendFiles: 'Send Files',
       link: 'Link',
       recent: 'Recent',
@@ -1134,38 +1172,41 @@
       trustedOnly: 'Trusted Only',
       off: 'Off',
       incoming: 'Incoming:',
-      autoAll: 'Auto-Accept All',
+      autoAll: 'Accept All',
       autoTrusted: 'Trusted Devices',
-      autoAsk: 'Ask Every Time',
+      autoAsk: 'Always Ask',
       downloads: 'Downloads',
       dropVeil: 'Drop files to send via Beam',
-      scanningBle: 'Scanning AirDrop devices…',
+      scanningBle: 'Scanning…',
       radioReady: (ch) => `AirDrop Ready${ch ? ' · Ch ' + ch : ''}`,
-      radioLanReady: 'LAN & Turbo Wi-Fi Ready',
+      radioLanReady: 'Ready on this network',
       radioChWarn: (ch) => `Wi-Fi Ch ${ch} (Use 6/44/149 for AirDrop)`,
-      radioOffline: 'AirDrop waiting for radio',
       radioStarting: 'Starting AirDrop…',
       selfOff: (n) => `${n} · Receiving Off`,
       selfOn: (n) => `Discoverable as "${n}"`,
       filesReady: (n) => `${n} files ready to send`,
       clickDevice: '— click a device to send',
       cancel: 'Cancel',
-      pickTargetHint: 'Select the iPhone, Mac, or PC to receive your files',
+      pickTargetHint: 'Choose the device that will receive your files',
       hintOff: 'Receiving is Off — you can still scan and send files to nearby devices',
-      hintEmpty: (n) => `Visible in AirDrop as "${n}" · Share directly from iPhone/Mac or click the radar to scan`,
-      hintPeers: 'Click a device to send files, drag files onto it, or paste with Ctrl+V',
-      emptyTitle: 'Ready for AirDrop & Turbo Wi-Fi',
-      emptyDesc: (n) => `On your iPhone or Mac, open Share → <strong>AirDrop</strong> and tap <strong>${n}</strong>.<br/>To send from this computer, unlock the target device or click Scan.`,
-      scanNow: 'Scan Nearby Devices',
-      turboVideoBtn: 'Turbo QR for Large Videos',
+      hintEmpty: (n) => airdropOn()
+        ? `Visible in AirDrop as "${n}" · Share from an iPhone or Mac, or click the radar to scan`
+        : `Visible to computers running Beam as "${n}" · For a phone, use Phone QR`,
+      hintPeers: 'Click a device to send files, drag files onto it, or paste',
+      emptyTitle: 'Ready to share',
+      emptyDesc: (n) => airdropOn()
+        ? `On your iPhone or Mac, open Share → <strong>AirDrop</strong> and tap <strong>${n}</strong>.<br/>To send from this computer, unlock the other device or click Scan.`
+        : `Open Beam on another computer on this network and it shows up here.<br/>For a phone, scan the QR code. No app needed.`,
+      scanNow: 'Scan again',
+      turboVideoBtn: 'Connect a phone (QR)',
       waitingAccept: 'Waiting…',
       incomingAsk: 'Incoming…',
       sentOk: 'Sent ✓',
       receivedOk: 'Received ✓',
       declined: 'Declined',
       failed: 'Failed',
-      trustTipOn: 'Trusted device (Auto-Accept enabled)',
-      trustTipOff: 'Mark as Trusted device for Auto-Accept',
+      trustTipOn: 'Trusted: files are accepted without asking',
+      trustTipOff: 'Trust this computer: its files are accepted without asking',
       trustAdded: (n) => `${n} added to Trusted Devices`,
       trustRemoved: (n) => `${n} removed from Trusted Devices`,
       almostDone: 'Almost done',
@@ -1177,26 +1218,26 @@
       openBtn: 'Open',
       folderBtn: 'In Folder',
       openLinkBtn: 'Open Link',
-      incomingBadge: 'Incoming AirDrop',
+      incomingBadge: 'Incoming files',
       wantsToShare: (n, s) => `<span class="bidi-auto">${n}</span> would like to share ${s}`,
-      incomingSub: (m) => `${m} · Saves directly to Downloads`,
-      alwaysAcceptFrom: (n) => `Always auto-accept from <strong class="bidi-auto">${n}</strong>`,
+      incomingSub: (m) => 'Saves to Downloads',
+      alwaysAcceptFrom: (n) => `The codes match. From now on, accept from <strong class="bidi-auto">${n}</strong> without asking`,
       declineBtn: 'Decline',
       acceptBtn: 'Accept & Save',
-      qrBadge: 'Turbo Wi-Fi 6 · Up to 100 MB/s',
+      qrBadge: 'Phone QR',
       closeBtn: 'Close',
-      qrTitle: 'Ultra-Fast Transfer for 4K Videos & Large Files',
-      qrSub: 'Scan with your iPhone or Android camera (no app required) to send or download at full Wi-Fi 6 speed',
+      qrTitle: 'Send and receive with any phone',
+      qrSub: 'Point an iPhone or Android camera at the code. The phone must be on the same Wi-Fi. No app, no account.',
       stagedHeader: 'Files shared from this computer to phone:',
       addFilesBtn: '+ Add Files',
       noStaged: 'No files queued — click "+ Add Files" or drag files here',
-      stagedAddedToast: 'Added to Turbo QR download queue',
-      urlTitle: 'Send Link via AirDrop',
-      urlSub: 'Opens directly in Safari on the receiving iPhone or Mac',
-      urlNoPeers: 'No open AirDrop devices detected yet — unlock your iPhone or Mac first.',
+      stagedAddedToast: 'Ready to download on the phone',
+      urlTitle: 'Send a link',
+      urlSub: 'The other device shows it with an Open button',
+      urlNoPeers: 'No device in range yet.',
       sendLinkBtn: 'Send Link',
-      renameTitle: 'Computer Name in AirDrop',
-      renameSub: 'This name appears on nearby iPhones, iPads, Macs, and PCs',
+      renameTitle: 'Name of this computer',
+      renameSub: 'Other devices see this name',
       saveBtn: 'Save',
       nameSaved: (n) => `Name updated to "${n}"`,
       recentTitle: 'Recent Transfers',
@@ -1205,10 +1246,42 @@
       histFrom: (n) => `Received from <bdi>${n}</bdi>`,
       histTo: (n) => `Sent to <bdi>${n}</bdi>`,
       autoToast: (n) => `Auto-receiving from ${n}…`,
-      scanningToast: 'Scanning for nearby AirDrop devices…',
+      scanningToast: 'Looking for nearby devices…',
     },
     he: {
-      brandSub: 'AirDrop ושיתוף מהיר',
+      cancelled: 'בוטל',
+      cancelTransfer: 'ביטול ההעברה',
+      quit: 'סגירת Beam',
+      lanModel: 'Beam · רשת מקומית',
+      codeReceive: 'גם במסך השני מופיע הקוד הזה?',
+      codeSend: (c) => `הקוד בשני המסכים: ${c}`,
+      newCode: 'קוד חדש',
+      newCodeToast: 'הקוד הקודם כבר לא עובד',
+      qrNote: 'מי שיש לו את הקוד ומחובר ל־Wi-Fi שלך יכול לשלוח אליך קבצים. ההעברה עם טלפון לא מוצפנת, ולכן כדאי להשתמש בה ברשת שסומכים עליה.',
+      qrOff: 'הקבלה כבויה, ולכן הקוד לא עובד כרגע.',
+      notifyIncoming: (n) => `בקשת שיתוף מ־${n}`,
+      notifyDone: (n) => `התקבל מ־${n}`,
+      errors: {
+        prompt_gone: 'הבקשה כבר נענתה או שפג הזמן',
+        peer_gone: 'המכשיר כבר לא בטווח',
+        nothing_to_send: 'אין מה לשלוח',
+        too_many_files: 'יותר מדי קבצים בבת אחת. כדאי לכווץ את התיקייה ל־ZIP',
+        bad_link: 'אפשר לשלוח רק קישורים לאתרים',
+        file_gone: 'הקובץ כבר לא שם',
+        program_not_opened: 'זאת תוכנה, ולכן Beam מראה אותה בתיקייה ולא מפעיל אותה',
+        airdrop_not_ready: 'רדיו ה־AirDrop לא מוכן. אפשר להשתמש ב־QR',
+        cannot_trust: 'ב־AirDrop אין הוכחה מי שולח, ולכן תמיד תופיע שאלה',
+        transfer_gone: 'ההעברה כבר הסתיימה',
+        withdrawn: 'השולח ביטל',
+        stalled: 'החיבור הפסיק להגיב',
+        unreachable: 'אין גישה למכשיר. כדאי לבדוק את חומת האש שלו',
+        interrupted: 'החיבור נותק',
+        disk_full: 'הדיסק מלא',
+        no_permission: 'אין ל־Beam הרשאה לכתוב לשם',
+        wrong_device: 'מכשיר אחר ענה במקומו. שום דבר לא נשלח',
+        file_changed: 'הקובץ השתנה בזמן השליחה',
+      },
+      brandSub: 'שיתוף קבצים עם מכשירים קרובים',
       sendFiles: 'שלח קבצים',
       link: 'קישור',
       recent: 'אחרונים',
@@ -1222,33 +1295,36 @@
       autoAsk: 'שאל תמיד',
       downloads: 'הורדות',
       dropVeil: 'שחרר קבצים לשליחה ב־Beam',
-      scanningBle: 'סורק מכשירי AirDrop…',
+      scanningBle: 'סורק…',
       radioReady: (ch) => `AirDrop מוכן${ch ? ' · ערוץ ' + ch : ''}`,
-      radioLanReady: 'רשת מקומית ו־Turbo Wi-Fi מוכנים',
-      radioChWarn: (ch) => `ערוץ Wi-Fi ${ch} (מומלץ 44)`,
-      radioOffline: 'AirDrop ממתין לרדיו',
+      radioLanReady: 'מוכן ברשת הזאת',
+      radioChWarn: (ch) => `ערוץ Wi-Fi ${ch} (ל־AirDrop דרוש 6, 44 או 149)`,
       radioStarting: 'מפעיל AirDrop…',
       selfOff: (n) => `${n} · קבלה כבויה`,
       selfOn: (n) => `גלוי בתור "${n}"`,
       filesReady: (n) => `${n} קבצים מוכנים לשליחה`,
       clickDevice: '— לחץ על מכשיר לשליחה',
       cancel: 'ביטול',
-      pickTargetHint: 'בחר את האייפון או המק שאליו תרצה לשלוח',
+      pickTargetHint: 'בוחרים את המכשיר שיקבל את הקבצים',
       hintOff: 'מצב קבלה כבוי — עדיין ניתן לסרוק ולשלוח קבצים למכשירים קרובים',
-      hintEmpty: (n) => `המחשב גלוי ב־AirDrop בשם "${n}" · שלח ישר מהאייפון או לחץ על הרדאר לסריקה`,
-      hintPeers: 'לחץ על מכשיר לבחירת קבצים, גרור קבצים מעליו, או הדבק עם Ctrl+V',
-      emptyTitle: 'מוכן לקבל ולשלוח ב־AirDrop',
-      emptyDesc: (n) => `באייפון או במק, פתח שיתוף ← <strong>AirDrop</strong> ובחר <strong>${n}</strong>.<br/>כדי לשלוח מהמחשב, פתח את המסך של האייפון/מק או לחץ על סריקה.`,
-      scanNow: 'סרוק מכשירים כעת',
-      turboVideoBtn: 'העברת וידאו ב־Turbo QR',
+      hintEmpty: (n) => airdropOn()
+        ? `המחשב גלוי ב־AirDrop בשם "${n}" · אפשר לשלוח ישר מהאייפון, או ללחוץ על הרדאר לסריקה`
+        : `המחשב גלוי למחשבים עם Beam בשם "${n}" · לטלפון יש QR`,
+      hintPeers: 'לוחצים על מכשיר ובוחרים קבצים, גוררים אליו, או מדביקים',
+      emptyTitle: 'מוכן לשיתוף',
+      emptyDesc: (n) => airdropOn()
+        ? `באייפון או במק: שיתוף ← <strong>AirDrop</strong> ← <strong>${n}</strong>.<br/>כדי לשלוח מהמחשב, פותחים את המסך של המכשיר השני או לוחצים על סריקה.`
+        : `פותחים Beam במחשב נוסף באותה רשת והוא מופיע כאן.<br/>לטלפון סורקים את קוד ה־QR, בלי אפליקציה.`,
+      scanNow: 'סריקה חוזרת',
+      turboVideoBtn: 'חיבור טלפון (QR)',
       waitingAccept: 'ממתין לאישור…',
       incomingAsk: 'בקשה נכנסת…',
       sentOk: 'נשלח ✓',
       receivedOk: 'התקבל ✓',
       declined: 'נדחה',
       failed: 'נכשל',
-      trustTipOn: 'מכשיר מוכר (אישור אוטומטי)',
-      trustTipOff: 'סמן כמכשיר מוכר לאישור אוטומטי',
+      trustTipOn: 'מוכר: קבצים מתקבלים בלי לשאול',
+      trustTipOff: 'סימון כמוכר: קבצים ממנו יתקבלו בלי לשאול',
       trustAdded: (n) => `${n} נוסף למכשירים מוכרים`,
       trustRemoved: (n) => `${n} הוסר ממכשירים מוכרים`,
       almostDone: 'כמעט הסתיים',
@@ -1260,26 +1336,26 @@
       openBtn: 'פתח',
       folderBtn: 'בתיקייה',
       openLinkBtn: 'פתח קישור',
-      incomingBadge: 'AirDrop נכנס',
+      incomingBadge: 'קבצים נכנסים',
       wantsToShare: (n, s) => `<span class="bidi-auto">${n}</span> רוצה לשתף ${s}`,
-      incomingSub: (m) => `${m} · יישמר בתיקיית ההורדות`,
-      alwaysAcceptFrom: (n) => `אשר אוטומטית תמיד מ־<strong class="bidi-auto">${n}</strong>`,
+      incomingSub: (m) => 'יישמר בתיקיית ההורדות',
+      alwaysAcceptFrom: (n) => `הקודים זהים. מעכשיו לקבל מ־<strong class="bidi-auto">${n}</strong> בלי לשאול`,
       declineBtn: 'דחה',
       acceptBtn: 'קבל ושמור',
-      qrBadge: '<bdi dir="ltr">Turbo Wi-Fi 6</bdi> · עד <bdi dir="ltr">100 MB/s</bdi>',
+      qrBadge: 'QR לטלפון',
       closeBtn: 'סגור',
-      qrTitle: 'העברה אולטרה־מהירה לקבצי וידאו כבדים',
-      qrSub: 'סרוק עם מצלמת האייפון (ללא אפליקציה) לשליחה או הורדה במהירות מלאה על הרשת הביתית',
-      stagedHeader: 'קבצים לשיתוף מהמחשב לאייפון:',
+      qrTitle: 'שולחים ומקבלים עם כל טלפון',
+      qrSub: 'מכוונים את המצלמה של האייפון או האנדרואיד אל הקוד. הטלפון צריך להיות באותה רשת Wi-Fi. בלי אפליקציה ובלי חשבון.',
+      stagedHeader: 'קבצים לשיתוף מהמחשב לטלפון:',
       addFilesBtn: '+ הוסף קבצים',
       noStaged: 'אין קבצים בתור — לחץ "+ הוסף קבצים" או גרור לכאן',
-      stagedAddedToast: 'נוסף להורדה ב־Turbo QR',
-      urlTitle: 'שלח קישור ב־AirDrop',
-      urlSub: 'הקישור ייפתח ישירות ב־Safari באייפון או במק',
-      urlNoPeers: 'לא נמצאו מכשירי AirDrop פתוחים כרגע — ודא שהאייפון דלוק.',
+      stagedAddedToast: 'מוכן להורדה בטלפון',
+      urlTitle: 'שליחת קישור',
+      urlSub: 'במכשיר השני הוא מופיע עם כפתור פתיחה',
+      urlNoPeers: 'עדיין אין מכשיר בטווח.',
       sendLinkBtn: 'שלח קישור',
-      renameTitle: 'שם המחשב ב־AirDrop',
-      renameSub: 'זה השם שיופיע באייפון ובמק כששולחים אליך קבצים',
+      renameTitle: 'שם המחשב',
+      renameSub: 'השם שמכשירים אחרים רואים',
       saveBtn: 'שמור',
       nameSaved: (n) => `השם עודכן ל־"${n}"`,
       recentTitle: 'העברות אחרונות',
@@ -1288,9 +1364,13 @@
       histFrom: (n) => `התקבל מ־<bdi>${n}</bdi>`,
       histTo: (n) => `נשלח אל <bdi>${n}</bdi>`,
       autoToast: (n) => `מקבל אוטומטית מ־${n}…`,
-      scanningToast: 'סורק מכשירי AirDrop קרובים…',
+      scanningToast: 'מחפש מכשירים קרובים…',
     }
   };
+
+  // Real AirDrop needs the Linux radio service; everywhere else, don't promise it.
+  const airdropOn = () => snap?.me.platform === 'linux' && snap.radio.state === 'ready';
+  const errText = (code) => T().errors[code] || code || T().failed;
 
   const QR = {
     renderSvg(text, pxSize = 208) {
@@ -1329,6 +1409,8 @@
     return `${val.toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
   }
 
+  const showCode = (c) => `${c.slice(0, 3)} ${c.slice(3)}`;
+
   function formatSpeed(bps) {
     if (!bps || bps <= 0) return '';
     return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
@@ -1337,7 +1419,8 @@
   function esc(str) {
     const d = document.createElement('div');
     d.textContent = str ?? '';
-    return d.innerHTML;
+    // Names come from other computers and end up inside attributes too, so quotes count.
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function deviceArtPath(kind) {
@@ -1371,8 +1454,8 @@
     });
     const data = await res.json();
     if (!data.ok) {
-      showToast(data.error || 'Action failed');
-      throw new Error(data.error || 'Action failed');
+      showToast(errText(data.error));
+      throw new Error(data.error);
     }
     return data;
   }
@@ -1383,6 +1466,7 @@
   let drawerOpen = false;
   let hoveredPeerId = null;
   let browserPickMode = 'send';
+  let pickTarget = null; // the device that was clicked, kept while the file dialog is open
 
   function curLang() {
     return (snap && snap.me && snap.me.language === 'he') ? 'he' : 'en';
@@ -1409,57 +1493,74 @@
     requestAnimationFrame(() => root.classList.remove('no-transitions'));
   }
 
-  const hasGtkBridge = () => Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.beam);
+  const hasNativeWindow = () => Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.beam);
 
-  // Native GTK Shell bridge
-  window.beamReceiveNativeFiles = (paths, mode) => {
+  // Called by the Linux and Mac windows, which know where each file is on the disk.
+  // `point` is where files were dropped, in page coordinates.
+  window.beamReceiveNativeFiles = (paths, mode, point) => {
+    dragDepth = 0;
+    document.getElementById('dropVeil').style.display = 'none';
     if (!Array.isArray(paths) || !paths.length) return;
     if (activeModal === 'qr' || mode === 'stage') {
-      apiAction({ action: 'stage_files', paths }).then(() => showToast(T().stagedAddedToast));
+      apiAction({ action: 'stage_files', paths }).then(() => showToast(T().stagedAddedToast)).catch(() => {});
       return;
     }
-    if (hoveredPeerId && snap && snap.peers.some(p => p.id === hoveredPeerId)) {
-      apiAction({ action: 'send', peer_id: hoveredPeerId, paths });
-      return;
-    }
-    if (snap && snap.peers.length === 1) {
-      apiAction({ action: 'send', peer_id: snap.peers[0].id, paths });
+    const card = point && document.elementFromPoint(point.x, point.y)?.closest('.peer-card');
+    const target = point ? card?.dataset.peerId : pickTarget || hoveredPeerId;
+    pickTarget = null;
+    sendOrQueue(paths, target);
+  };
+
+  function sendOrQueue(paths, target) {
+    const peers = snap?.peers || [];
+    const to = peers.find(p => p.id === target) || (peers.length === 1 ? peers[0] : null);
+    if (to) {
+      apiAction({ action: 'send', peer_id: to.id, paths }).catch(() => {});
       return;
     }
     queuedFiles = paths;
     renderAll();
     apiAction({ action: 'scan' }).catch(() => {});
-  };
+  }
 
-  // Cross-platform Browser / Windows Edge App-mode file upload bridge
-  async function uploadBrowserFiles(fileList, mode) {
+  // Edge and Chrome windows don't tell us where a file is, so it is handed over whole first.
+  async function uploadBrowserFiles(fileList, mode, target) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    const targetPeer = (hoveredPeerId && snap?.peers.some(p => p.id === hoveredPeerId))
-      ? hoveredPeerId
-      : (snap?.peers.length === 1 ? snap.peers[0].id : '');
-    const actualMode = (activeModal === 'qr' || mode === 'stage' || !targetPeer) ? 'stage' : 'send';
+    const paths = [];
     for (const f of files) {
-      const qs = new URLSearchParams({ name: f.name, mode: actualMode, peer_id: targetPeer });
-      await fetch(`/api/browser-upload?${qs}`, { method: 'POST', body: f });
+      try {
+        const res = await fetch(`/api/browser-upload?${new URLSearchParams({ name: f.name })}`, { method: 'POST', body: f });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error);
+        paths.push(data.path);
+      } catch (e) {
+        showToast(`${f.name}: ${errText(e.message)}`);
+      }
     }
-    if (actualMode === 'stage') {
-      activeModal = 'qr';
-      renderModals();
+    if (!paths.length) return;
+    if (activeModal === 'qr' || mode === 'stage') {
+      await apiAction({ action: 'stage_files', paths });
       showToast(T().stagedAddedToast);
+    } else {
+      sendOrQueue(paths, target);
     }
   }
 
   document.getElementById('browserFilePicker').onchange = async (e) => {
-    await uploadBrowserFiles(e.target.files, browserPickMode);
+    const files = Array.from(e.target.files);
     e.target.value = '';
+    await uploadBrowserFiles(files, browserPickMode, pickTarget);
+    pickTarget = null;
   };
 
-  function pickLocalFiles(forStage = false) {
-    if (hasGtkBridge()) {
+  function pickLocalFiles(forStage = false, target = null) {
+    pickTarget = target;
+    if (hasNativeWindow()) {
       window.webkit.messageHandlers.beam.postMessage(JSON.stringify({
         cmd: 'pick_files',
         mode: forStage ? 'stage' : 'send',
+        lang: curLang(),
       }));
     } else {
       browserPickMode = forStage ? 'stage' : 'send';
@@ -1483,6 +1584,8 @@
     document.getElementById('segAutoTrusted').textContent = t.autoTrusted;
     document.getElementById('segAutoAsk').textContent = t.autoAsk;
     document.getElementById('lblDownloads').textContent = t.downloads;
+    document.getElementById('lblPhone').textContent = t.qrBadge;
+    document.getElementById('btnQuit').textContent = t.quit;
     document.getElementById('dropVeil').textContent = t.dropVeil;
   }
 
@@ -1501,20 +1604,19 @@
     } else if (snap.radio.state === 'ready') {
       dot.classList.add('ready');
       rText.textContent = t.radioReady(snap.radio.wifi_channel);
-    } else if (snap.radio.state === 'lan_ready') {
+    } else if (snap.radio.state === 'lan_ready' || snap.radio.state === 'offline') {
+      // Beam works without the AirDrop radio, so a missing one is not an error.
       dot.classList.add('ready');
       rText.textContent = t.radioLanReady;
     } else if (snap.radio.state === 'channel_warning') {
       rText.textContent = t.radioChWarn(snap.radio.wifi_channel);
-    } else if (snap.radio.state === 'offline') {
-      dot.classList.add('offline');
-      rText.textContent = t.radioOffline;
     } else {
       rText.textContent = t.radioStarting;
     }
 
     const stage = document.getElementById('radarStage');
     stage.classList.toggle('mode-off', snap.me.mode === 'Off');
+    document.getElementById('selfArt').src = deviceArtPath(snap.me.kind);
     document.getElementById('selfNameText').textContent =
       snap.me.mode === 'Off' ? t.selfOff(snap.me.name) : t.selfOn(snap.me.name);
 
@@ -1565,6 +1667,7 @@
     const arena = document.getElementById('peersArena');
     const t = T();
     if (!snap.peers.length) {
+      arena.dataset.html = '';
       arena.innerHTML = `
         <div class="empty-orbit">
           <div class="empty-orbit-title">${esc(t.emptyTitle)}</div>
@@ -1582,9 +1685,9 @@
     }
 
     const circ = 2 * Math.PI * 41;
-    arena.innerHTML = snap.peers.map(p => {
+    const html = snap.peers.map(p => {
       const tx = snap.transfers.find(tr => tr.peer_id === p.id);
-      let pct = 0, ringHtml = '', statusText = p.model, statusCls = '';
+      let pct = 0, ringHtml = '', statusText = p.transport === 'lan' ? t.lanModel : p.model, statusCls = '';
       if (tx) {
         if (tx.status === 'asking') {
           statusText = tx.direction === 'send' ? t.waitingAccept : t.incomingAsk;
@@ -1611,12 +1714,15 @@
         } else if (tx.status === 'failed') {
           statusText = t.failed;
           statusCls = 'err';
+        } else if (tx.status === 'cancelled') {
+          statusText = t.cancelled;
+          statusCls = 'err';
         }
       }
 
       return `
-        <div class="peer-card ${hoveredPeerId === p.id ? 'drop-target' : ''}" data-peer-id="${esc(p.id)}">
-          <button class="peer-trust-btn ${p.trusted ? 'trusted' : ''}" data-trust-id="${esc(p.id)}" data-trust-name="${esc(p.name)}" data-trusted="${p.trusted}" title="${esc(p.trusted ? t.trustTipOn : t.trustTipOff)}">
+        <div class="peer-card " data-peer-id="${esc(p.id)}">
+          <button class="peer-trust-btn ${p.trusted ? 'trusted' : ''}" ${p.transport === 'lan' ? '' : 'style="display:none"'} data-trust-id="${esc(p.id)}" data-trust-name="${esc(p.name)}" data-trusted="${p.trusted}" title="${esc(p.trusted ? t.trustTipOn : t.trustTipOff)}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="${p.trusted ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           </button>
           <div class="avatar-wrap">
@@ -1627,6 +1733,10 @@
           <div class="peer-status ${statusCls} bidi-auto">${esc(statusText)}</div>
         </div>`;
     }).join('');
+    // Rebuilding a card under the pointer swallows the click on it.
+    if (arena.dataset.html === html) return;
+    arena.dataset.html = html;
+    arena.innerHTML = html;
 
     arena.querySelectorAll('.peer-trust-btn').forEach(btn => {
       btn.onclick = (e) => {
@@ -1635,7 +1745,7 @@
         const name = btn.dataset.trustName;
         const next = btn.dataset.trusted !== 'true';
         apiAction({ action: 'toggle_trust', key, name, trusted: next })
-          .then(() => showToast(next ? t.trustAdded(name) : t.trustRemoved(name)));
+          .then(() => showToast(next ? t.trustAdded(name) : t.trustRemoved(name))).catch(() => {});
       };
     });
 
@@ -1647,10 +1757,9 @@
         if (queuedFiles.length > 0) {
           const toSend = [...queuedFiles];
           queuedFiles = [];
-          apiAction({ action: 'send', peer_id: pid, paths: toSend });
+          apiAction({ action: 'send', peer_id: pid, paths: toSend }).catch(() => {});
         } else {
-          hoveredPeerId = pid;
-          pickLocalFiles(false);
+          pickLocalFiles(false, pid);
         }
       };
     });
@@ -1661,7 +1770,7 @@
     const t = T();
     const promptIds = new Set((snap.incoming || []).map(i => i.id));
     const tx = (snap.transfers || []).find(tr => !promptIds.has(tr.id));
-    if (!tx) { slot.innerHTML = ''; return; }
+    if (!tx) { slot.innerHTML = ''; slot.dataset.html = ''; return; }
 
     const pct = tx.bytes_total > 0 ? Math.min(1, tx.bytes_done / tx.bytes_total) : (tx.status === 'completed' ? 1 : 0.08);
     const speed = formatSpeed(tx.speed_bps);
@@ -1673,17 +1782,21 @@
 
     const dirWord = tx.direction === 'receive' ? t.fromPeer(esc(tx.peer_name)) : t.toPeer(esc(tx.peer_name));
     let rightStatus = '';
-    if (tx.status === 'asking') rightStatus = t.waitingAccept;
+    if (tx.status === 'asking') rightStatus = tx.code ? t.codeSend(showCode(tx.code)) : t.waitingAccept;
     else if (tx.status === 'transferring') rightStatus = speed || `${Math.round(pct * 100)}%`;
     else if (tx.status === 'completed') rightStatus = tx.direction === 'receive' ? t.savedDownloads : t.sentSuccess;
     else if (tx.status === 'declined') rightStatus = t.declined;
-    else rightStatus = tx.error || t.failed;
+    else if (tx.status === 'cancelled') rightStatus = t.cancelled;
+    else rightStatus = errText(tx.error);
 
     const thumbInner = tx.thumbnail
       ? `<img src="${tx.thumbnail}" alt="" />`
       : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 
     let actionsHtml = '';
+    if ((tx.status === 'transferring' || tx.status === 'asking') && tx.transport !== 'airdrop') {
+      actionsHtml = `<div class="island-actions"><button class="btn" style="height:30px;padding:0 10px;font-size:12px" data-cancel="${esc(tx.id)}" title="${esc(t.cancelTransfer)}">${esc(t.cancel)}</button></div>`;
+    }
     if (tx.status === 'completed' && tx.direction === 'receive') {
       if (tx.saved_paths && tx.saved_paths.length > 0) {
         const firstPath = tx.saved_paths[0];
@@ -1700,12 +1813,12 @@
       }
     }
 
-    slot.innerHTML = `
+    const html = `
       <div class="transfer-island">
         <div class="island-thumb">${thumbInner}</div>
         <div class="island-body">
           <div class="island-top">
-            <div class="island-title bidi-auto">${esc(tx.current_file || tx.summary)}</div>
+            <div class="island-title bidi-auto">${esc(tx.status === 'transferring' && tx.current_file ? tx.current_file : tx.summary)}</div>
             <div class="island-speed tabular ${tx.status === 'completed' ? 'done' : ''}" dir="ltr">${esc(rightStatus)}</div>
           </div>
           <div class="progress-track">
@@ -1718,12 +1831,21 @@
         </div>
         ${actionsHtml}
       </div>`;
+    if (slot.dataset.html === html) return;
+    const old = slot.querySelector('[data-cancel]');
+    slot.dataset.html = html;
+    slot.innerHTML = html;
+    // Progress redraws the bar ten times a second. Keep the same Cancel button through it,
+    // or a click that starts on one copy ends on another and is lost.
+    const fresh = slot.querySelector('[data-cancel]');
+    if (old && fresh && old.dataset.cancel === fresh.dataset.cancel) fresh.replaceWith(old);
+    else if (fresh) fresh.onclick = () => apiAction({ action: 'cancel_transfer', id: fresh.dataset.cancel }).catch(() => {});
 
     slot.querySelectorAll('[data-open-path]').forEach(b => {
-      b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath });
+      b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath }).catch(() => {});
     });
     slot.querySelectorAll('[data-reveal-path]').forEach(b => {
-      b.onclick = () => apiAction({ action: 'reveal_path', path: b.dataset.revealPath });
+      b.onclick = () => apiAction({ action: 'reveal_path', path: b.dataset.revealPath }).catch(() => {});
     });
   }
 
@@ -1759,10 +1881,16 @@
             <div class="offer-title">${t.wantsToShare(esc(inc.sender_name), esc(inc.summary))}</div>
             <div class="offer-sub">${esc(t.incomingSub(inc.sender_model))}</div>
             <div class="offer-files-list">${rowsHtml}</div>
+            ${inc.code ? `
+            <div class="pair-code-box">
+              <span>${esc(t.codeReceive)}</span>
+              <strong class="pair-code tabular" dir="ltr">${esc(showCode(inc.code))}</strong>
+            </div>` : ''}
+            ${inc.can_trust ? `
             <label class="trust-check-row">
-              <input type="checkbox" id="chkTrustSender" checked />
+              <input type="checkbox" id="chkTrustSender" />
               <span>${t.alwaysAcceptFrom(esc(inc.sender_name))}</span>
-            </label>
+            </label>` : ''}
             <div class="sheet-actions">
               <button class="btn" id="btnDeclineOffer">${esc(t.declineBtn)}</button>
               <button class="btn btn-primary" id="btnAcceptOffer">${esc(t.acceptBtn)}</button>
@@ -1772,12 +1900,12 @@
 
       document.getElementById('btnDeclineOffer').onclick = () => {
         shownPromptId = null;
-        apiAction({ action: 'answer_incoming', id: inc.id, accept: false, trust_sender: false });
+        apiAction({ action: 'answer_incoming', id: inc.id, accept: false, trust_sender: false }).catch(() => {});
       };
       document.getElementById('btnAcceptOffer').onclick = () => {
-        const trust = document.getElementById('chkTrustSender').checked;
+        const trust = document.getElementById('chkTrustSender')?.checked ?? false;
         shownPromptId = null;
-        apiAction({ action: 'answer_incoming', id: inc.id, accept: true, trust_sender: trust });
+        apiAction({ action: 'answer_incoming', id: inc.id, accept: true, trust_sender: trust }).catch(() => {});
       };
       return;
     }
@@ -1804,11 +1932,15 @@
           <div class="glass-sheet" id="qrModalCard" data-url="${esc(snap.me.turbo_url)}" data-lang="${curLang()}">
             <div class="offer-header">
               <span class="offer-badge">${t.qrBadge}</span>
-              <button class="btn" style="height:28px;padding:0 10px" id="btnCloseModal">${esc(t.closeBtn)}</button>
+              <span style="display:flex;gap:6px">
+                <button class="btn" style="height:28px;padding:0 10px" id="btnNewCode">${esc(t.newCode)}</button>
+                <button class="btn" style="height:28px;padding:0 10px" id="btnCloseModal">${esc(t.closeBtn)}</button>
+              </span>
             </div>
             <div class="offer-title" style="text-align:center">${esc(t.qrTitle)}</div>
             <div class="offer-sub" style="text-align:center">${esc(t.qrSub)}</div>
             <div class="qr-frame">${qrSvg}</div>
+            <div class="offer-sub" style="text-align:center">${esc(snap.me.mode === 'Off' ? t.qrOff : t.qrNote)}</div>
             <div style="text-align:center;font-size:11.5px;color:var(--beam-ink-tertiary)" class="qr-url-label tabular" dir="ltr">${esc(snap.me.turbo_url)}</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <div style="display:flex;align-items:center;justify-content:space-between">
@@ -1822,6 +1954,7 @@
       document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
       document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
       document.getElementById('btnAddStaged').onclick = () => pickLocalFiles(true);
+      document.getElementById('btnNewCode').onclick = () => apiAction({ action: 'renew_turbo' }).then(() => showToast(T().newCodeToast)).catch(() => {});
       bindStagedRemove();
       return;
     }
@@ -1855,7 +1988,7 @@
         const normalized = /^https?:\/\//i.test(u) ? u : `https://${u}`;
         activeModal = null;
         renderModals();
-        apiAction({ action: 'send', peer_id: pid, urls: [normalized] });
+        apiAction({ action: 'send', peer_id: pid, urls: [normalized] }).catch(() => {});
       };
       return;
     }
@@ -1958,10 +2091,10 @@
     if (clr) clr.onclick = () => apiAction({ action: 'clear_history' });
 
     slot.querySelectorAll('[data-open-path]').forEach(b => {
-      b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath });
+      b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath }).catch(() => {});
     });
     slot.querySelectorAll('[data-reveal-path]').forEach(b => {
-      b.onclick = () => apiAction({ action: 'reveal_path', path: b.dataset.revealPath });
+      b.onclick = () => apiAction({ action: 'reveal_path', path: b.dataset.revealPath }).catch(() => {});
     });
   }
 
@@ -1972,6 +2105,10 @@
   document.getElementById('btnSendUrl').onclick = () => { activeModal = 'url'; renderModals(); };
   document.getElementById('btnTurboQr').onclick = () => { activeModal = 'qr'; renderModals(); };
   document.getElementById('btnHistory').onclick = () => { drawerOpen = !drawerOpen; renderAll(); };
+  document.getElementById('btnQuit').onclick = () => {
+    if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'quit' }));
+    apiAction({ action: 'quit' }).then(() => window.close()).catch(() => {});
+  };
   document.getElementById('btnOpenDownloads').onclick = () => apiAction({ action: 'open_downloads' });
   document.getElementById('btnLang').onclick = () => {
     const next = curLang() === 'he' ? 'en' : 'he';
@@ -1993,20 +2130,24 @@
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (snap && snap.incoming && snap.incoming.length > 0) {
-        apiAction({ action: 'answer_incoming', id: snap.incoming[0].id, accept: false });
+        apiAction({ action: 'answer_incoming', id: snap.incoming[0].id, accept: false }).catch(() => {});
       } else if (activeModal) { activeModal = null; renderModals(); }
       else if (drawerOpen) { drawerOpen = false; renderAll(); }
       else if (queuedFiles.length) { queuedFiles = []; renderAll(); }
     } else if (e.key === 'Enter' && snap && snap.incoming && snap.incoming.length > 0) {
       const inc = snap.incoming[0];
-      const trust = document.getElementById('chkTrustSender')?.checked ?? true;
-      apiAction({ action: 'answer_incoming', id: inc.id, accept: true, trust_sender: trust });
+      const trust = document.getElementById('chkTrustSender')?.checked ?? false;
+      apiAction({ action: 'answer_incoming', id: inc.id, accept: true, trust_sender: trust }).catch(() => {});
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-      if (hasGtkBridge()) {
+      if (hasNativeWindow()) {
         window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'paste_clipboard' }));
       }
     }
+  });
+
+  window.addEventListener('paste', (e) => {
+    if (!hasNativeWindow() && e.clipboardData?.files.length) uploadBrowserFiles(e.clipboardData.files, 'send', hoveredPeerId);
   });
 
   let dragDepth = 0;
@@ -2017,10 +2158,16 @@
     e.preventDefault();
     dragDepth = 0;
     document.getElementById('dropVeil').style.display = 'none';
-    if (!hasGtkBridge() && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-      await uploadBrowserFiles(e.dataTransfer.files, activeModal === 'qr' ? 'stage' : 'send');
+    if (!hasNativeWindow() && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      const card = e.target.closest?.('.peer-card');
+      await uploadBrowserFiles(e.dataTransfer.files, 'send', card?.dataset.peerId);
     }
   });
+
+  // The Mac app shows these as system notifications; the Linux one makes its own.
+  function notifyShell(title, body) {
+    if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'notify', title, body }));
+  }
 
   function connectSse() {
     const es = new EventSource('/api/events');
@@ -2032,11 +2179,13 @@
           renderAll();
         } else if (msg.type === 'incoming_prompt') {
           playChime('prompt');
+          notifyShell(T().notifyIncoming(msg.data.sender_name), msg.data.summary);
         } else if (msg.type === 'incoming_auto_accepted') {
           playChime('prompt');
           showToast(T().autoToast(msg.data.sender_name));
         } else if (msg.type === 'transfer_completed') {
           playChime('complete');
+          if (msg.data.direction === 'receive') notifyShell(T().notifyDone(msg.data.peer_name), msg.data.summary);
         }
       } catch (_) {}
     };

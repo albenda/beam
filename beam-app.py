@@ -1,11 +1,12 @@
 #!/usr/bin/python3
-"""Native GTK3 + WebKit2 Wayland Desktop Shell for Beam 2.0."""
+"""Native GTK3 + WebKit2 Wayland Desktop Shell for Beam."""
 
 import json
 import os
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -39,6 +40,17 @@ def _resolve_engine_bin() -> Path:
         if candidate.is_file():
             return candidate
     return Path.home() / ".local/bin/beam-engine"
+
+
+def read_session() -> dict | None:
+    """The address of the running engine and the secret to use it, readable by this user only."""
+    base = os.environ.get("BEAM_CONFIG_DIR")
+    if not base:
+        base = os.path.join(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"), "Beam")
+    try:
+        return json.loads((Path(base) / "session.json").read_text())
+    except (OSError, ValueError):
+        return None
 
 
 BEAM_ROOT = _resolve_beam_root()
@@ -114,8 +126,8 @@ class DesktopNotifier:
         he = lang == "he"
         sender = offer.get("sender_name", "מכשיר קרוב" if he else "Nearby Device")
         summary_txt = offer.get("summary", "קובץ" if he else "File")
-        title = f"AirDrop מ־{sender}" if he else f"AirDrop from {sender}"
-        body = f"רוצה לשתף: {summary_txt}" if he else f"Would like to share {summary_txt}"
+        title = f"בקשת שיתוף מ־{sender}" if he else f"{sender} wants to share"
+        body = GLib.markup_escape_text(summary_txt)
         actions = (
             ["accept", "קבל ושמור", "decline", "דחה", "default", "פתח"]
             if he
@@ -133,9 +145,9 @@ class DesktopNotifier:
         summary_txt = entry.get("summary", "קובץ" if he else "File")
         title = f"התקבל ב־Beam מ־{sender}" if he else f"Received from {sender}"
         body = (
-            f"{summary_txt} נשמר בתיקיית ההורדות"
+            f"{GLib.markup_escape_text(summary_txt)} נשמר בתיקיית ההורדות"
             if he
-            else f"{summary_txt} saved to Downloads"
+            else f"{GLib.markup_escape_text(summary_txt)} saved to Downloads"
         )
         actions = (
             ["open", "פתח", "folder", "הצג בתיקייה"]
@@ -155,7 +167,7 @@ class DesktopNotifier:
         if kind == "incoming":
             oid = payload.get("id", "")
             if action_key == "accept":
-                self.post_action({"action": "answer_incoming", "id": oid, "accept": True, "trust_sender": True})
+                self.post_action({"action": "answer_incoming", "id": oid, "accept": True, "trust_sender": False})
             elif action_key == "decline":
                 self.post_action({"action": "answer_incoming", "id": oid, "accept": False, "trust_sender": False})
             else:
@@ -181,27 +193,37 @@ class BeamApplication(Gtk.Application):
         self.window: Gtk.ApplicationWindow | None = None
         self.webview: WebKit2.WebView | None = None
         self.engine_proc: subprocess.Popen | None = None
-        self.ui_url = "http://127.0.0.1:47821"
+        self.session: dict | None = None
         self.screenshot_path = screenshot_path
         self.pending_cli_files: list[str] = []
         self.page_loaded = False
         self.sse_stop = False
         self.notifier = DesktopNotifier(self._post_action_bg, self._present_window)
 
-    def _ensure_engine(self):
-        # Check if beam-engine v2 is already alive on localhost
-        runtime_file = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "beam-engine.json"
-        if runtime_file.exists():
-            try:
-                meta = json.loads(runtime_file.read_text())
-                url = meta.get("ui_url", "http://127.0.0.1:47821")
-                with urllib.request.urlopen(f"{url}/api/state", timeout=0.6) as resp:
-                    if resp.status == 200:
-                        self.ui_url = url
-                        return
-            except Exception:
-                pass
+    def _request(self, path: str, data: bytes | None = None, session: dict | None = None):
+        session = session or self.session or {}
+        return urllib.request.Request(
+            f"http://127.0.0.1:{session.get('port', 0)}{path}",
+            data=data,
+            headers={"Cookie": session.get("cookie", ""), "Content-Type": "application/json"},
+        )
 
+    def _find_engine(self) -> bool:
+        session = read_session()
+        if not session:
+            return False
+        try:
+            with urllib.request.urlopen(self._request("/api/state", session=session), timeout=0.6) as resp:
+                if resp.status == 200:
+                    self.session = session
+                    return True
+        except Exception:
+            pass
+        return False
+
+    def _ensure_engine(self):
+        if self._find_engine():
+            return
         env = os.environ.copy()
         env["BEAM_ROOT"] = str(BEAM_ROOT)
         bin_path = ENGINE_BIN if ENGINE_BIN.exists() else (BEAM_ROOT / "target/release/beam-engine")
@@ -213,24 +235,22 @@ class BeamApplication(Gtk.Application):
             start_new_session=True,
         )
         deadline = time.time() + 5.0
-        while time.time() < deadline:
-            if self.engine_proc.poll() is not None:
-                break
-            try:
-                with urllib.request.urlopen("http://127.0.0.1:47821/api/state", timeout=0.35) as resp:
-                    if resp.status == 200:
-                        self.ui_url = "http://127.0.0.1:47821"
-                        break
-            except Exception:
-                time.sleep(0.08)
+        while time.time() < deadline and self.engine_proc.poll() is None:
+            if self._find_engine():
+                return
+            time.sleep(0.08)
+
+    def _load_window(self):
+        if self.webview and self.session:
+            self.webview.load_uri(self.session["url"])
+        return False
 
     def _start_sse_watcher(self):
         def worker():
             cur_lang = "en"
             while not self.sse_stop:
                 try:
-                    req = urllib.request.Request(f"{self.ui_url}/api/events")
-                    with urllib.request.urlopen(req, timeout=45) as resp:
+                    with urllib.request.urlopen(self._request("/api/events"), timeout=45) as resp:
                         for raw in resp:
                             if self.sse_stop:
                                 return
@@ -248,9 +268,13 @@ class BeamApplication(Gtk.Application):
                             elif mtype == "transfer_completed":
                                 GLib.idle_add(self.notifier.notify_completed, data, cur_lang)
                 except Exception:
-                    if not self.sse_stop:
-                        self._ensure_engine()
                     time.sleep(1.0)
+                    if not self.sse_stop:
+                        before = self.session
+                        self._ensure_engine()
+                        if self.session != before:
+                            # A restarted engine has a new secret, so the page must log in again.
+                            GLib.idle_add(self._load_window)
 
         t = threading.Thread(target=worker, daemon=True)
         t.start()
@@ -258,12 +282,7 @@ class BeamApplication(Gtk.Application):
     def _post_action_bg(self, payload: dict):
         def run():
             try:
-                req = urllib.request.Request(
-                    f"{self.ui_url}/api/action",
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
+                req = self._request("/api/action", json.dumps(payload).encode("utf-8"))
                 urllib.request.urlopen(req, timeout=4).read()
             except Exception:
                 pass
@@ -303,7 +322,7 @@ class BeamApplication(Gtk.Application):
     def do_activate(self):
         if self.window is not None:
             if self.webview is not None:
-                self.webview.reload_bypass_cache()
+                self._load_window()
             self.window.present()
             return
 
@@ -343,7 +362,7 @@ class BeamApplication(Gtk.Application):
         self.window.connect("destroy", self._on_destroy)
         self.window.show_all()
 
-        self.webview.load_uri(self.ui_url)
+        self._load_window()
 
     def _on_load_changed(self, view: WebKit2.WebView, event: WebKit2.LoadEvent):
         if event == WebKit2.LoadEvent.FINISHED:
@@ -376,17 +395,18 @@ class BeamApplication(Gtk.Application):
         )
         return False
 
-    def _inject_files(self, paths: list[str], mode: str = "send"):
+    def _inject_files(self, paths: list[str], mode: str = "send", point: tuple[int, int] | None = None):
         if not self.webview or not paths:
             return
-        js = f"window.beamReceiveNativeFiles && window.beamReceiveNativeFiles({json.dumps(paths)}, {json.dumps(mode)});"
+        where = {"x": point[0], "y": point[1]} if point else None
+        js = f"window.beamReceiveNativeFiles && window.beamReceiveNativeFiles({json.dumps(paths)}, {json.dumps(mode)}, {json.dumps(where)});"
         self.webview.evaluate_javascript(js, -1, None, None, None, None, None)
 
-    def _on_drag_data_received(self, _widget, _ctx, _x, _y, data, _info, _time):
+    def _on_drag_data_received(self, _widget, _ctx, x, y, data, _info, _time):
         uris = data.get_uris() or []
         paths = [p for u in uris if (p := uri_to_local_path(u))]
         if paths:
-            self._inject_files(paths, "send")
+            self._inject_files(paths, "send", (x, y))
 
     def _on_js_message(self, _mgr, js_result):
         try:
@@ -397,17 +417,25 @@ class BeamApplication(Gtk.Application):
         cmd = msg.get("cmd")
         if cmd == "pick_files":
             mode = msg.get("mode", "send")
-            GLib.idle_add(self._open_file_dialog, mode)
+            GLib.idle_add(self._open_file_dialog, mode, msg.get("lang") == "he")
         elif cmd == "paste_clipboard":
             GLib.idle_add(self._paste_clipboard)
+        elif cmd == "quit":
+            # The page asks the engine to stop too; leave it a moment to do so.
+            self.sse_stop = True
+            GLib.timeout_add(400, self._quit_now)
 
-    def _open_file_dialog(self, mode: str):
+    def _quit_now(self):
+        self.quit()
+        return False
+
+    def _open_file_dialog(self, mode: str, he: bool = False):
         dlg = Gtk.FileChooserNative.new(
-            "בחר קבצים לשליחה ב־Beam",
+            "בחירת קבצים לשליחה" if he else "Choose files to send",
             self.window,
             Gtk.FileChooserAction.OPEN,
-            "בחר",
-            "ביטול",
+            "בחירה" if he else "Choose",
+            "ביטול" if he else "Cancel",
         )
         dlg.set_select_multiple(True)
         res = dlg.run()
@@ -425,10 +453,11 @@ class BeamApplication(Gtk.Application):
             self._inject_files(paths, "send")
             return False
 
-        # Support pasting a copied screenshot image directly to AirDrop!
+        # A copied picture, such as a screenshot, becomes a file.
         pixbuf = cb.wait_for_image()
         if pixbuf is not None:
-            out_path = f"/tmp/Beam-Screenshot-{int(time.time())}.png"
+            folder = tempfile.mkdtemp(prefix="beam-")
+            out_path = f"{folder}/Screenshot-{int(time.time())}.png"
             try:
                 pixbuf.savev(out_path, "png", [], [])
                 self._inject_files([out_path], "send")
