@@ -47,62 +47,33 @@ extension Color {
     static let good = Color("Good")
 }
 
-/// A device on its round plate, with a ring for a transfer.
+/// A picture of a device.
 struct DeviceArt: View {
     let kind: String
-    var size: CGFloat = 104
-    var ring: Double?
-    var waiting = false
-    var finished = false
-    @State private var turning = false
-    @Environment(\.accessibilityReduceMotion) private var still
+    var size: CGFloat = 92
 
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(Color.platter.gradient)
-                .overlay(Circle().strokeBorder(.primary.opacity(0.08)))
-                .shadow(color: .black.opacity(0.10), radius: 9, y: 4)
-            Image(["iphone", "ipad", "mac", "macbook"].contains(kind) ? kind : "desktop")
-                .resizable()
-                .scaledToFit()
-                .padding(size * 0.15)
-            if let ring {
-                Circle().stroke(.primary.opacity(0.1), lineWidth: 3).padding(-6)
-                Circle()
-                    .trim(from: 0, to: waiting ? 0.2 : max(0.01, ring))
-                    .stroke(finished ? Color.good : .accentColor, style: .init(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90 + (waiting && turning ? 360 : 0)))
-                    .padding(-6)
-                    .animation(waiting && !still ? .linear(duration: 1.4).repeatForever(autoreverses: false) : .linear(duration: 0.15), value: turning)
-                    .animation(.linear(duration: 0.15), value: ring)
-            }
-        }
-        .frame(width: size, height: size)
-        .onAppear { turning = true }
-        .accessibilityHidden(true)
+        Image(["iphone", "ipad", "mac", "macbook"].contains(kind) ? kind : "desktop")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
-/// Still circles around this phone, and one that travels outward while Beam looks around.
-struct Rings: View {
-    let looking: Bool
-    @State private var out = false
+/// Light that passes over a card while Beam waits for something.
+struct Sweep: View {
+    @State private var over = false
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        ZStack {
-            ForEach([190, 370, 580, 830, 1120], id: \.self) { d in
-                Circle().stroke(.primary.opacity(0.06)).frame(width: d, height: d)
-            }
-            if looking && !still {
-                Circle()
-                    .stroke(Color.accentColor, lineWidth: 1.5)
-                    .frame(width: 830, height: 830)
-                    .scaleEffect(out ? 1 : 0.08)
-                    .opacity(out ? 0 : 0.4)
-                    .animation(.easeOut(duration: 4.6).repeatForever(autoreverses: false), value: out)
-                    .onAppear { out = true }
+        GeometryReader { space in
+            if !still {
+                LinearGradient(colors: [.clear, .accentColor.opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: space.size.width * 0.6)
+                    .offset(x: over ? space.size.width : -space.size.width * 0.6)
+                    .animation(.easeInOut(duration: 1.9).repeatForever(autoreverses: false), value: over)
+                    .onAppear { over = true }
             }
         }
         .accessibilityHidden(true)
@@ -110,60 +81,52 @@ struct Rings: View {
     }
 }
 
-/// The devices nearby, in rows that curve around this phone.
+/// The devices nearby, a wide card for each. The card fills up as the files go over.
 struct Nearby: View {
     @Environment(Engine.self) private var engine
     let choose: (Device) -> Void
-    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
-        let perRow = width == .regular ? 5 : (engine.peers.count == 4 ? 2 : 3)
-        let rows = stride(from: 0, to: engine.peers.count, by: perRow).map {
-            Array(engine.peers[$0..<min($0 + perRow, engine.peers.count)])
-        }
-        VStack(spacing: 22) {
-            ForEach(rows, id: \.first?.id) { row in
-                HStack(alignment: .top, spacing: 6) {
-                    ForEach(Array(row.enumerated()), id: \.element.id) { i, device in
-                        let away = abs(Double(i) - Double(row.count - 1) / 2)
-                        button(device).offset(y: away * away * 14)
-                    }
-                }
-            }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12)], spacing: 12) {
+            ForEach(engine.peers) { card($0) }
         }
         .animation(.spring(duration: 0.45), value: engine.peers)
     }
 
-    private func button(_ device: Device) -> some View {
+    private func card(_ device: Device) -> some View {
         let transfer = engine.transfers.first { $0.peerId == device.id }
         return Button { choose(device) } label: {
-            VStack(spacing: 3) {
-                DeviceArt(
-                    kind: device.deviceKind, size: 88,
-                    ring: transfer.flatMap { $0.isRunning || $0.status == "completed" ? $0.fraction : nil },
-                    waiting: transfer?.status == "asking", finished: transfer?.status == "completed"
-                )
-                .overlay(alignment: .topTrailing) {
-                    if device.trusted {
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 15))
-                            .foregroundStyle(Color.accentColor)
-                            .padding(5)
-                            .background(Color.platter, in: .circle)
-                            .overlay(Circle().strokeBorder(.primary.opacity(0.08)))
+            HStack(spacing: 16) {
+                DeviceArt(kind: device.deviceKind, size: 76)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: device.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                        if device.trusted {
+                            Image(systemName: "checkmark.shield.fill").font(.footnote).foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    if let transfer {
+                        Text(Words.status(transfer))
+                            .monospacedDigit()
+                            .foregroundStyle(transfer.status == "completed" ? Color.good : ["failed", "declined"].contains(transfer.status) ? .red : .accentColor)
+                    } else {
+                        Text("Tap to send").foregroundStyle(.secondary)
                     }
                 }
-                .padding(.bottom, 8)
-                Text(device.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
-                if let transfer {
-                    Text(Words.status(transfer))
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(transfer.status == "completed" ? Color.good : ["failed", "declined"].contains(transfer.status) ? .red : .accentColor)
-                }
+                .font(.subheadline)
+                Spacer(minLength: 0)
+                Image(systemName: transfer?.status == "completed" ? "checkmark" : "arrow.up")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(transfer?.status == "completed" ? Color.good : .accentColor)
+                    .opacity(transfer?.isRunning == true ? 0 : 1)
             }
-            .frame(width: 112)
-            .contentShape(.rect)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 108)
+            .background { fill(transfer) }
+            .background(Color.platter)
+            .clipShape(.rect(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.primary.opacity(0.07)))
+            .contentShape(.rect(cornerRadius: 24))
         }
         .buttonStyle(Press())
         .contextMenu {
@@ -173,7 +136,19 @@ struct Nearby: View {
             }
         }
         .accessibilityIdentifier("device-\(device.name)")
-        .transition(.scale(scale: 0.7).combined(with: .opacity))
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    @ViewBuilder private func fill(_ transfer: Transfer?) -> some View {
+        if transfer?.status == "asking" {
+            Sweep()
+        } else if let transfer, transfer.isRunning || transfer.status == "completed" {
+            GeometryReader { space in
+                (transfer.status == "completed" ? Color.good : .accentColor).opacity(0.14)
+                    .frame(width: space.size.width * transfer.fraction)
+                    .animation(.linear(duration: 0.15), value: transfer.fraction)
+            }
+        }
     }
 }
 

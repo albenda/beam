@@ -42,15 +42,8 @@ struct HomeView: View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 Color.canvas.ignoresSafeArea()
-                Color.clear
-                    .overlay(alignment: .bottom) {
-                        Rings(looking: engine.me?.mode != "Off" && engine.transfers.isEmpty)
-                            .frame(width: 100, height: 100)
-                            .padding(.bottom, 150)
-                    }
-                    .clipped()
-                    .ignoresSafeArea()
                 VStack(spacing: 0) {
+                    me
                     banner
                     middle
                     if let now = engine.transfers.first(where: { t in !engine.incoming.contains { $0.id == t.id } }) {
@@ -60,7 +53,6 @@ struct HomeView: View {
                             .frame(maxWidth: 520)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    me
                     actions
                 }
                 .animation(.spring(duration: 0.4), value: engine.transfers.map(\.id))
@@ -131,17 +123,31 @@ struct HomeView: View {
     private var middle: some View {
         GeometryReader { space in
             ScrollView {
-                Group {
+                VStack(spacing: 0) {
                     if engine.networkDenied {
                         note("Beam can't see your network", "Allow Local Network for Beam in the phone's settings.") {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         } label: { Text("Open Settings") }
                     } else if engine.peers.isEmpty {
+                        RoundedRectangle(cornerRadius: 24)
+                            .fill(Color.platter)
+                            .overlay { if engine.me?.mode != "Off" { Sweep() } }
+                            .clipShape(.rect(cornerRadius: 24))
+                            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.primary.opacity(0.07)))
+                            .frame(height: 108)
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 24)
                         note("Looking for devices", "Open Beam on a computer on the same Wi-Fi and it shows up here.") {
                             engine.lookAgain()
                         } label: { Text("Look again") }
                     } else {
-                        Nearby(choose: choose).padding(.vertical, 24)
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Nearby").font(.title2.weight(.bold)).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
+                            Nearby(choose: choose)
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 20)
+                        .frame(maxHeight: .infinity, alignment: .top)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: space.size.height)
@@ -160,29 +166,39 @@ struct HomeView: View {
         .frame(maxWidth: 300)
     }
 
+    /// This phone, and who can see it.
     private var me: some View {
-        VStack(spacing: 2) {
-            DeviceArt(kind: engine.me?.kind ?? "iphone", size: 72).padding(.bottom, 6)
-            Text(verbatim: engine.me?.name ?? "").font(.subheadline.weight(.semibold))
-            Menu {
-                Picker("Visible to", selection: Binding(get: { engine.me?.mode ?? "Everyone" }, set: engine.set(mode:))) {
-                    Text("Everyone").tag("Everyone")
-                    Text("Trusted only").tag("Contacts")
-                    Text("No one").tag("Off")
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    switch engine.me?.mode {
-                    case "Off": Text("Not visible")
-                    case "Contacts": Text("Visible to trusted only")
-                    default: Text("Visible to everyone")
-                    }
-                    Image(systemName: "chevron.down").imageScale(.small)
-                }
-                .font(.footnote)
+        Menu {
+            Picker("Visible to", selection: Binding(get: { engine.me?.mode ?? "Everyone" }, set: engine.set(mode:))) {
+                Text("Everyone").tag("Everyone")
+                Text("Trusted only").tag("Contacts")
+                Text("No one").tag("Off")
             }
+        } label: {
+            HStack(spacing: 10) {
+                DeviceArt(kind: engine.me?.kind ?? "iphone", size: 38)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: engine.me?.name ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
+                    Group {
+                        switch engine.me?.mode {
+                        case "Off": Text("Not visible")
+                        case "Contacts": Text("Visible to trusted only")
+                        default: Text("Visible to everyone")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 18))
         }
-        .padding(.bottom, 18)
+        .accessibilityIdentifier("visibility")
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
     }
 
     private var actions: some View {

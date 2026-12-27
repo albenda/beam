@@ -796,6 +796,26 @@
      }
     }
    }
+  },
+  "Nearby": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "בקרבת מקום"
+     }
+    }
+   }
+  },
+  "Tap to send": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "הקישו כדי לשלוח"
+     }
+    }
+   }
   }
  },
  "version": "1.0"
