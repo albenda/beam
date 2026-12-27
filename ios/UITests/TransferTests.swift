@@ -16,6 +16,11 @@ final class TransferTests: XCTestCase {
         FileManager.default.createFile(atPath: folder + "/" + word, contents: nil)
     }
 
+    override func record(_ issue: XCTIssue) {
+        shot("failure")
+        super.record(issue)
+    }
+
     func testBothWays() {
         continueAfterFailure = false
         app.launchArguments = ["-AppleLanguages", "(\(ProcessInfo.processInfo.environment["LANGUAGE"] ?? "en"))"]
