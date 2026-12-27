@@ -84,7 +84,11 @@ struct Sweep: View {
 /// The devices nearby, a wide card for each. The card fills up as the files go over.
 struct Nearby: View {
     @Environment(Engine.self) private var engine
+    @Environment(\.horizontalSizeClass) private var width
     let choose: (Device) -> Void
+
+    /// Where there is room, on an iPad, the picture is large and stands above the name.
+    private var roomy: Bool { width == .regular }
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12)], spacing: 12) {
@@ -96,29 +100,35 @@ struct Nearby: View {
     private func card(_ device: Device) -> some View {
         let transfer = engine.transfers.first { $0.peerId == device.id }
         return Button { choose(device) } label: {
-            HStack(spacing: 16) {
-                DeviceArt(kind: device.deviceKind, size: 76)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(verbatim: device.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                        if device.trusted {
-                            Image(systemName: "checkmark.shield.fill").font(.footnote).foregroundStyle(Color.accentColor)
+            let layout = roomy ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
+            layout {
+                DeviceArt(kind: device.deviceKind, size: roomy ? 190 : 76)
+                    .frame(maxWidth: roomy ? .infinity : nil)
+                    .padding(.top, roomy ? 14 : 0)
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: device.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                            if device.trusted {
+                                Image(systemName: "checkmark.shield.fill").font(.footnote).foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        if let transfer {
+                            Text(Words.status(transfer))
+                                .monospacedDigit()
+                                .foregroundStyle(transfer.status == "completed" ? Color.good : ["failed", "declined"].contains(transfer.status) ? .red : .accentColor)
+                        } else {
+                            Text("Tap to send").foregroundStyle(.secondary)
                         }
                     }
-                    if let transfer {
-                        Text(Words.status(transfer))
-                            .monospacedDigit()
-                            .foregroundStyle(transfer.status == "completed" ? Color.good : ["failed", "declined"].contains(transfer.status) ? .red : .accentColor)
-                    } else {
-                        Text("Tap to send").foregroundStyle(.secondary)
-                    }
+                    .font(.subheadline)
+                    Spacer(minLength: 0)
+                    Image(systemName: transfer?.status == "completed" ? "checkmark" : "arrow.up")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(transfer?.status == "completed" ? Color.good : .accentColor)
+                        .opacity(transfer?.isRunning == true ? 0 : 1)
                 }
-                .font(.subheadline)
-                Spacer(minLength: 0)
-                Image(systemName: transfer?.status == "completed" ? "checkmark" : "arrow.up")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(transfer?.status == "completed" ? Color.good : .accentColor)
-                    .opacity(transfer?.isRunning == true ? 0 : 1)
+                .padding(.bottom, roomy ? 20 : 0)
             }
             .padding(.horizontal, 18)
             .frame(maxWidth: .infinity, minHeight: 108)

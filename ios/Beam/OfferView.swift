@@ -68,7 +68,7 @@ struct OfferView: View {
             .controlSize(.large)
         }
         .padding(.horizontal, 24)
-        .padding(.bottom, 14)
+        .padding(.bottom, 22)
         .presentationDetents([picture == nil && offer.files.count < 2 ? .fraction(0.68) : .large])
         .presentationCornerRadius(30)
         .presentationBackground(Color.canvas)
