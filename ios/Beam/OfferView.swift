@@ -71,6 +71,7 @@ struct OfferView: View {
         .padding(.bottom, 14)
         .presentationDetents([picture == nil && offer.files.count < 2 ? .fraction(0.68) : .large])
         .presentationCornerRadius(30)
+        .presentationBackground(Color.canvas)
     }
 
     private var picture: UIImage? {

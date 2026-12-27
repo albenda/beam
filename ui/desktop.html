@@ -918,11 +918,11 @@
       const label = queuedFiles.length === 1
         ? queuedFiles[0].split(/[\\/]/).pop()
         : t.filesReady(queuedFiles.length);
-      qSlot.innerHTML = `
+      patch(qSlot, `
         <div class="queued-banner">
           <span class="bidi-auto">${esc(label)}</span>
           <button class="queued-cancel" id="btnClearQueue">${esc(t.cancel)}</button>
-        </div>`;
+        </div>`);
       document.getElementById('btnClearQueue').onclick = () => { queuedFiles = []; renderAll(); };
       hint.textContent = t.clickDevice;
     } else {
@@ -938,12 +938,41 @@
     else document.getElementById('drawerSlot').innerHTML = '';
   }
 
+  /** Makes what is inside `el` match `html`, keeping every element that is already there.
+      Rebuilding it on each step of a transfer would start its entrance over and over, so it
+      shook and flickered, and would swallow a click that began on the old copy. */
+  function patch(el, html) {
+    const wanted = document.createElement('template');
+    wanted.innerHTML = html;
+    match(el, wanted.content);
+  }
+  function match(el, wanted) {
+    const same = (a, b) => a && a.nodeName === b.nodeName && a.dataset?.key === b.dataset?.key;
+    const all = [...wanted.childNodes];
+    all.forEach((next, i) => {
+      let now = el.childNodes[i];
+      if (!same(now, next)) {
+        now = next.dataset?.key && [...el.childNodes].slice(i).find(n => same(n, next));
+        el.insertBefore(now || next, el.childNodes[i] || null);
+        if (!now) return;
+      }
+      if (now.nodeType !== Node.ELEMENT_NODE) {
+        if (now.data !== next.data) now.data = next.data;
+        return;
+      }
+      for (const { name } of [...now.attributes]) if (!next.hasAttribute(name)) now.removeAttribute(name);
+      for (const { name, value } of next.attributes) if (now.getAttribute(name) !== value) now.setAttribute(name, value);
+      match(now, next);
+    });
+    while (el.childNodes.length > all.length) el.lastChild.remove();
+  }
+
   function renderPeers() {
     const arena = document.getElementById('peersArena');
     const t = T();
     if (!snap.peers.length) {
       arena.dataset.html = '';
-      arena.innerHTML = `
+      patch(arena, `
         <div class="empty">
           <div class="empty-title">${esc(t.emptyTitle)}</div>
           <div class="empty-desc">${t.emptyDesc(esc(snap.me.name))}</div>
@@ -951,7 +980,7 @@
             <button class="btn" id="btnEmptyScan">${esc(t.scanNow)}</button>
             <button class="btn" id="btnEmptyQr">${esc(t.connectPhone)}</button>
           </div>
-        </div>`;
+        </div>`);
       document.getElementById('btnEmptyScan').onclick = () => {
         apiAction({ action: 'scan' }).then(() => showToast(t.scanningToast));
       };
@@ -975,8 +1004,7 @@
           ringHtml = ring(0.2, 'waiting');
         } else if (tx.status === 'transferring') {
           pct = tx.bytes_total > 0 ? Math.min(1, tx.bytes_done / tx.bytes_total) : 0.15;
-          const sp = formatSpeed(tx.speed_bps);
-          statusText = `${Math.round(pct * 100)}%${sp ? ' · ' + sp : ''}`;
+          statusText = `${Math.round(pct * 100)}%`;
           statusCls = 'active tabular';
           ringHtml = ring(pct);
         } else if (tx.status === 'completed') {
@@ -995,22 +1023,21 @@
       }
 
       return `
-        <div class="peer-card" data-peer-id="${esc(p.id)}" style="--drop:${snap.peers.length > 5 ? 0 : Math.round((i - middle) ** 2 * 13)}px">
+        <div class="peer-card" data-key="${esc(p.id)}" data-peer-id="${esc(p.id)}" style="--drop:${snap.peers.length > 5 ? 0 : Math.round((i - middle) ** 2 * 13)}px">
           <button class="peer-trust-btn ${p.trusted ? 'trusted' : ''}" ${p.transport === 'lan' ? '' : 'style="display:none"'} data-trust-id="${esc(p.id)}" data-trust-name="${esc(p.name)}" data-trusted="${p.trusted}" title="${esc(p.trusted ? t.trustTipOn : t.trustTipOff)}">
             <svg class="icon" viewBox="0 0 24 24"><path d="M12 3 5 6v5.2c0 4.4 2.9 7.8 7 9.8 4.1-2 7-5.4 7-9.8V6z"/>${p.trusted ? '<path d="m8.8 12 2.3 2.3 4.2-4.4"/>' : ''}</svg>
           </button>
           <div class="avatar-wrap">
-            ${ringHtml}
             <div class="avatar-circle">${deviceSvg(p.device_kind)}</div>
+            ${ringHtml}
           </div>
           <div class="peer-name bidi-auto">${esc(p.name)}</div>
           <div class="peer-status ${statusCls} bidi-auto">${esc(statusText)}</div>
         </div>`;
     }).join('');
-    // Rebuilding a card under the pointer swallows the click on it.
     if (arena.dataset.html === html) return;
     arena.dataset.html = html;
-    arena.innerHTML = html;
+    patch(arena, html);
 
     arena.querySelectorAll('.peer-trust-btn').forEach(btn => {
       btn.onclick = (e) => {
@@ -1070,26 +1097,26 @@
 
     let actionsHtml = '';
     if ((tx.status === 'transferring' || tx.status === 'asking') && tx.transport !== 'airdrop') {
-      actionsHtml = `<div class="island-actions"><button class="btn btn-small" data-cancel="${esc(tx.id)}" title="${esc(t.cancelTransfer)}">${esc(t.cancel)}</button></div>`;
+      actionsHtml = `<div class="island-actions" data-key="actions"><button class="btn btn-small" data-cancel="${esc(tx.id)}" title="${esc(t.cancelTransfer)}">${esc(t.cancel)}</button></div>`;
     }
     if (tx.status === 'completed' && tx.direction === 'receive') {
       if (tx.saved_paths && tx.saved_paths.length > 0) {
         const firstPath = tx.saved_paths[0];
         actionsHtml = `
-          <div class="island-actions">
+          <div class="island-actions" data-key="actions">
             <button class="btn btn-small btn-primary" data-open-path="${esc(firstPath)}">${esc(t.openBtn)}</button>
             <button class="btn btn-small" data-reveal-path="${esc(firstPath)}">${esc(t.folderBtn)}</button>
           </div>`;
       } else if (tx.urls && tx.urls.length > 0) {
         actionsHtml = `
-          <div class="island-actions">
+          <div class="island-actions" data-key="actions">
             <button class="btn btn-small btn-primary" data-open-path="${esc(tx.urls[0])}">${esc(t.openLinkBtn)}</button>
           </div>`;
       }
     }
 
     const html = `
-      <div class="transfer-island">
+      <div class="transfer-island" data-key="${esc(tx.id)}">
         <div class="island-thumb">${thumbInner}</div>
         <div class="island-body">
           <div class="island-top">
@@ -1104,18 +1131,15 @@
             <span><bdi dir="ltr">${tx.bytes_total > 0 ? `${formatBytes(tx.bytes_done)} / ${formatBytes(tx.bytes_total)}` : ''}</bdi>${etaText ? ` · ${esc(etaText)}` : ''}</span>
           </div>
         </div>
-        ${tx.status === 'asking' && tx.direction === 'send' && tx.code ? `<div class="island-code"><small>${esc(t.codeSendLabel)}</small><b class="tabular" dir="ltr">${esc(showCode(tx.code))}</b></div>` : ''}
+        ${tx.status === 'asking' && tx.direction === 'send' && tx.code ? `<div class="island-code" data-key="code"><small>${esc(t.codeSendLabel)}</small><b class="tabular" dir="ltr">${esc(showCode(tx.code))}</b></div>` : ''}
         ${actionsHtml}
       </div>`;
     if (slot.dataset.html === html) return;
-    const old = slot.querySelector('[data-cancel]');
     slot.dataset.html = html;
-    slot.innerHTML = html;
-    // Progress redraws the bar ten times a second. Keep the same Cancel button through it,
-    // or a click that starts on one copy ends on another and is lost.
-    const fresh = slot.querySelector('[data-cancel]');
-    if (old && fresh && old.dataset.cancel === fresh.dataset.cancel) fresh.replaceWith(old);
-    else if (fresh) fresh.onclick = () => apiAction({ action: 'cancel_transfer', id: fresh.dataset.cancel }).catch(() => {});
+    patch(slot, html);
+    slot.querySelectorAll('[data-cancel]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'cancel_transfer', id: b.dataset.cancel }).catch(() => {});
+    });
 
     slot.querySelectorAll('[data-open-path]').forEach(b => {
       b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath }).catch(() => {});
@@ -1190,11 +1214,11 @@
   function renderMenu() {
     const slot = document.getElementById('menuSlot');
     if (!menuOpen) { slot.innerHTML = ''; return; }
-    slot.innerHTML = `<div class="menu" role="menu">${T().modes.map(([mode, label, help]) => `
+    patch(slot, `<div class="menu" role="menu">${T().modes.map(([mode, label, help]) => `
       <button role="menuitemradio" aria-checked="${snap.me.mode === mode}" data-mode="${mode}">
         <svg class="icon tick" viewBox="0 0 24 24" style="width:15px"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
         <span>${esc(label)}</span><small>${esc(help)}</small>
-      </button>`).join('')}</div>`;
+      </button>`).join('')}</div>`);
     slot.querySelectorAll('button').forEach(b => {
       b.onclick = () => { menuOpen = false; renderMenu(); apiAction({ action: 'set_settings', mode: b.dataset.mode }).catch(() => {}); };
     });
@@ -1430,7 +1454,7 @@
             </div>`;
         }).join('');
 
-    slot.innerHTML = `
+    patch(slot, `
       <div class="drawer-scrim" id="drawerScrim">
         <aside class="history-drawer">
           <div class="drawer-head">
@@ -1442,7 +1466,7 @@
           </div>
           <div class="drawer-list">${listHtml}</div>
         </aside>
-      </div>`;
+      </div>`);
 
     document.getElementById('btnCloseDrawer').onclick = () => { drawerOpen = false; slot.innerHTML = ''; };
     document.getElementById('drawerScrim').onclick = (e) => { if (e.target.id === 'drawerScrim') { drawerOpen = false; slot.innerHTML = ''; } };

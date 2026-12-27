@@ -151,9 +151,20 @@ jobs:
           Add-AppxPackage dist\test.msix
           $Package = Get-AppxPackage Beam.Test
           Start-Process "shell:AppsFolder\$($Package.PackageFamilyName)!Beam"
-          Start-Sleep 8
-          $Session = "$env:LOCALAPPDATA\Packages\$($Package.PackageFamilyName)\LocalCache\Roaming\Beam\session.json", "$env:APPDATA\Beam\session.json" |
-            Where-Object { Test-Path $_ } | Select-Object -First 1 | Get-Content | ConvertFrom-Json
+          $Places = "$env:LOCALAPPDATA\Packages\$($Package.PackageFamilyName)\LocalCache\Roaming\Beam\session.json", "$env:APPDATA\Beam\session.json"
+          foreach ($i in 1..30) {
+            Start-Sleep 1
+            $File = $Places | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if ($File) { break }
+          }
+          if (-not $File) {
+            Get-Process beam* | Format-Table Id, Path
+            Get-ChildItem "$env:LOCALAPPDATA\Packages\$($Package.PackageFamilyName)" -Recurse | Select-Object -ExpandProperty FullName
+            Get-WinEvent -LogName Microsoft-Windows-AppModel-Runtime/Admin, Microsoft-Windows-TWinUI/Operational, Application -MaxEvents 40 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+            throw "Beam did not start from the Store package"
+          }
+          Write-Output "Started, $File"
+          $Session = Get-Content $File | ConvertFrom-Json
           $Page = Invoke-WebRequest $Session.url -SessionVariable s -UseBasicParsing
           if ($Page.Content -notmatch "Beam") { throw "Beam's window did not load" }
           Get-NetFirewallApplicationFilter | Where-Object Program -like "*Beam.Test*" | Format-Table Program

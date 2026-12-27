@@ -146,7 +146,7 @@
     "he": {
      "stringUnit": {
       "state": "translated",
-      "value": "Beam לא הצליח להיפתח. כדאי לפתוח אותו שוב."
+      "value": "‏Beam לא הצליח להיפתח. כדאי לפתוח אותו שוב."
      }
     }
    }
@@ -416,7 +416,7 @@
     "he": {
      "stringUnit": {
       "state": "translated",
-      "value": "Beam לא רואה את הרשת"
+      "value": "‏Beam לא רואה את הרשת"
      }
     }
    }
@@ -726,7 +726,7 @@
     "he": {
      "stringUnit": {
       "state": "translated",
-      "value": "Beam למחשב"
+      "value": "‏Beam למחשב"
      }
     }
    }
@@ -736,7 +736,7 @@
     "he": {
      "stringUnit": {
       "state": "translated",
-      "value": "Beam שולח ישר ממכשיר למכשיר ברשת שלך, מוצפן, בלי חשבון ובלי ענן. אפשר לקבל קבצים כש־Beam פתוח."
+      "value": "‏Beam שולח ישר ממכשיר למכשיר ברשת שלך, מוצפן, בלי חשבון ובלי ענן. אפשר לקבל קבצים כש־Beam פתוח."
      }
     }
    }
@@ -789,7 +789,7 @@
        "other": {
         "stringUnit": {
          "state": "translated",
-         "value": "%lld פריטים מוכנים. בוחרים מכשיר"
+         "value": "‏%lld פריטים מוכנים. בוחרים מכשיר"
         }
        }
       }
