@@ -34,7 +34,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { rename(); dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { rename(); dismiss() }.accessibilityIdentifier("done") } }
         }
         .onAppear { name = engine.me?.name ?? "" }
     }
