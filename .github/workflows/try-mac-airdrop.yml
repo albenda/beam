@@ -1,0 +1,54 @@
+name: Try Mac AirDrop
+on:
+  pull_request:
+    paths: [".github/workflows/try-mac-airdrop.yml"]
+  workflow_dispatch:
+jobs:
+  try:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p beam-engine
+      - run: |
+          set -x
+          mkdir -p out d c
+          sw_vers; ifconfig | grep -E '^[a-z]|inet6 fe80'
+          echo '{"device_name":"Linux Desk"}' > c/config.json
+          BEAM_AIRDROP_ON_MAC=1 BEAM_CONFIG_DIR=$PWD/c BEAM_DOWNLOADS=$PWD/d RUST_LOG=debug ./target/debug/beam-engine --headless > out/engine.log 2>&1 &
+          sleep 3
+          (dns-sd -B _airdrop._tcp > out/browse.txt 2>&1 & P=$!; sleep 5; kill $P)
+          (dns-sd -B _beam3._tcp > out/beam.txt 2>&1 & P=$!; sleep 4; kill $P)
+          cat out/browse.txt out/beam.txt
+          defaults write com.apple.NetworkBrowser BrowseAllInterfaces -bool true
+          defaults write com.apple.sharingd DiscoverableMode -string Everyone
+          killall sharingd Finder || true
+          sleep 3
+          sudo tcpdump -n -i any -l port 5353 or port 8771 > out/tcp.txt 2>/dev/null &
+          (log stream --predicate 'process == "sharingd"' --level debug > out/sharingd.log 2>&1 & )
+          open nwnode://domain-AirDrop
+          sleep 12
+          screencapture -x out/1.png
+          echo hello > hello.txt
+          cat > s.swift <<'S'
+          import AppKit
+          let app = NSApplication.shared
+          app.setActivationPolicy(.regular)
+          let s = NSSharingService(named: .sendViaAirDrop)!
+          let u = [URL(fileURLWithPath: CommandLine.arguments[1])]
+          print("can", s.canPerform(withItems: u))
+          DispatchQueue.main.async { app.activate(ignoringOtherApps: true); s.perform(withItems: u) }
+          DispatchQueue.main.asyncAfter(deadline: .now() + 25) { exit(0) }
+          app.run()
+          S
+          swiftc s.swift -o s && (./s $PWD/hello.txt > out/s.txt 2>&1 &)
+          sleep 15
+          screencapture -x out/2.png
+          cat out/s.txt
+          grep -c airdrop out/tcp.txt || true
+          grep 8771 out/tcp.txt | head -20 || true
+          system_profiler SPAirPortDataType SPBluetoothDataType | head -30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: try, path: out }

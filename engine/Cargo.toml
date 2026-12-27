@@ -7,6 +7,10 @@ description = "Encrypted local file sharing between Linux, Windows, macOS and an
 repository = "https://github.com/albenda/beam"
 publish = false
 
+[lib]
+name = "beam_engine"
+path = "src/lib.rs"
+
 [[bin]]
 name = "beam-engine"
 path = "src/main.rs"
@@ -29,12 +33,14 @@ url = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-util = { version = "0.3", default-features = false }
-nix = { version = "0.31", default-features = false, features = ["hostname", "net", "signal", "user"] }
-owly-airdrop = { path = "../vendor/owly-airdrop", features = ["mdns"] }
 owly-awdl = { path = "../vendor/owly-awdl" }
 owly-radio = { path = "../vendor/owly-radio" }
 owlyd = { path = "../vendor/owlyd" }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+owly-airdrop = { path = "../vendor/owly-airdrop", features = ["mdns"] }
+mdns-sd = { version = "0.23", default-features = false }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 opener = { version = "0.8", features = ["reveal"] }
@@ -43,6 +49,7 @@ opener = { version = "0.8", features = ["reveal"] }
 xattr = "1"
 
 [dev-dependencies]
+mdns-sd = { version = "0.23", default-features = false }
 tempfile = "3"
 
 [build-dependencies]

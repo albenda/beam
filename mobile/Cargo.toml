@@ -1,0 +1,23 @@
+[package]
+name = "beam-mobile"
+version = "3.1.0"
+edition = "2024"
+license = "MIT"
+description = "The Beam engine as a library for the iPhone app"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+beam-engine = { path = "../engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# Talking to Swift is only possible through C, which Rust can't check.
+[lints.rust]
+unsafe_code = "allow"

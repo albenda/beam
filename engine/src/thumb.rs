@@ -7,6 +7,10 @@ use crate::base64_util;
 
 /// Generates a 256x256 JPEG thumbnail bytes for an image or video path.
 pub async fn make_jpeg_thumbnail(path: &Path) -> Option<Vec<u8>> {
+    // An iPhone app can't run other programs, and draws its own previews.
+    if cfg!(target_os = "ios") {
+        return None;
+    }
     let ext = path
         .extension()
         .and_then(|e| e.to_str())

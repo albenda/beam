@@ -400,3 +400,36 @@ fn a_new_version_replaces_the_old_one_still_running() {
     new.kill().unwrap();
     new.wait().unwrap();
 }
+
+/// An iPhone can't hear broadcasts. It finds computers through Bonjour, announces itself
+/// straight to them, and expects their announcements at its own address.
+#[test]
+fn an_iphone_finds_a_computer_and_is_answered() {
+    let port = free_udp_port();
+    let a = Beam::start("Alpha", port);
+    let id = a.state()["me"]["id"].as_str().unwrap().to_string();
+
+    let bonjour = mdns_sd::ServiceDaemon::new().unwrap();
+    let found = bonjour.browse(beam_engine::bonjour::SERVICE).unwrap();
+    let service = wait("the computer in Bonjour", || match found.try_recv() {
+        Ok(mdns_sd::ServiceEvent::ServiceResolved(s)) if s.get_property_val_str("id") == Some(&id) => Some(s),
+        _ => None,
+    });
+    assert_eq!(service.get_property_val_str("name"), Some("Alpha"));
+    assert_eq!(service.get_property_val_str("udp"), Some(port.to_string().as_str()));
+    let _ = bonjour.shutdown();
+
+    let phone = UdpSocket::bind("127.0.0.1:0").unwrap();
+    phone.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+    let hello = json!({
+        "app": "beam/3", "id": "ab".repeat(32), "name": "My phone", "kind": "iphone", "port": 9, "direct": true,
+    });
+    wait("an answer to the phone", || {
+        phone.send_to(hello.to_string().as_bytes(), ("127.0.0.1", port)).unwrap();
+        let mut buf = [0; 2048];
+        let (n, _) = phone.recv_from(&mut buf).ok()?;
+        let answer: Value = serde_json::from_slice(&buf[..n]).ok()?;
+        (answer["id"] == id.as_str() && answer["port"].as_u64()? > 0).then_some(())
+    });
+    assert_eq!(a.sees("My phone")["device_kind"], "iphone");
+}
