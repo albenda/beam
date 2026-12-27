@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.albenda.beam</id>
+  <name>Beam</name>
+  <summary>Send files between your computers and phones</summary>
+  <summary xml:lang="he">שולחים קבצים בין המחשבים והטלפונים שלכם</summary>
+  <developer id="io.github.albenda"><name>Alon Hanania Ben David</name></developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>Beam sends files and folders between Linux, Windows and Mac computers, straight over your own network. There is no account and no cloud.</p>
+    <p>Transfers between computers are encrypted, and six digits on both screens show that nobody is in between. A phone needs no app: it scans a code, and sends or receives in its browser. That way is not encrypted, so use it on a network you trust.</p>
+  </description>
+  <launchable type="desktop-id">beam.desktop</launchable>
+  <categories><category>Network</category><category>FileTransfer</category><category>Utility</category></categories>
+  <icon type="stock">beam</icon>
+  <url type="homepage">https://albenda.github.io/beam/</url>
+  <url type="bugtracker">https://github.com/albenda/beam/issues</url>
+  <url type="vcs-browser">https://github.com/albenda/beam</url>
+  <screenshots>
+    <screenshot type="default"><image>https://albenda.github.io/beam/s-linux-en.webp</image></screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#dbe7ff</color>
+    <color type="primary" scheme_preference="dark">#12305f</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>
