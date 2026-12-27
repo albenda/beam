@@ -52,6 +52,7 @@ struct Interface {
 
 impl Interface {
     fn all() -> Vec<Self> {
+        // Needs the crate's `link-local` feature, or it leaves these addresses out.
         let list = if_addrs::get_if_addrs().unwrap_or_default();
         let own = |i: if_addrs::Interface| match i.addr.ip() {
             IpAddr::V6(addr) if addr.segments()[0] & 0xffc0 == 0xfe80 => {
