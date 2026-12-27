@@ -48,11 +48,23 @@ english.WelcomeLabel2=Files between your computers, straight over your own netwo
 english.FinishedHeadingLabel=Beam is ready
 english.FinishedLabel=Open Beam on another computer too, and the two find each other.
 english.ClickFinish=
+english.ClickNext=
+english.ButtonNext=&Install
+english.ButtonFinish=&Done
+english.InstallingLabel=A few seconds, and Beam is ready.
 hebrew.WelcomeLabel1=Beam
 hebrew.WelcomeLabel2=קבצים בין המחשבים שלכם, ישר ברשת הביתית.%n%nבלי חשבון. בלי ענן. בחינם.
-hebrew.FinishedHeadingLabel=Beam מוכנה
+hebrew.FinishedHeadingLabel=Beam מוכן
 hebrew.FinishedLabel=פותחים את Beam גם במחשב השני, והם מוצאים אחד את השני.
 hebrew.ClickFinish=
+hebrew.ClickNext=
+hebrew.ButtonNext=&התקנה
+hebrew.ButtonFinish=&סיום
+hebrew.InstallingLabel=עוד כמה שניות ו־Beam מוכן.
+
+[CustomMessages]
+english.OpenBeam=Open Beam now
+hebrew.OpenBeam=לפתוח את Beam עכשיו
 
 [Files]
 Source: "..\..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -66,4 +78,34 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Paramete
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--open-window"; WorkingDir: "{app}"; IconFilename: "{app}\assets\beam.ico"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--open-window"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--open-window"; Description: "{cm:OpenBeam}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  Side: TPanel;
+
+{ The picture runs the whole height of the window, next to the buttons too. It sits on a panel,
+  because a bare picture is always painted behind the pages. }
+procedure InitializeWizard;
+var
+  Picture: TBitmapImage;
+begin
+  Side := TPanel.Create(WizardForm);
+  Side.Parent := WizardForm;
+  Side.BevelOuter := bvNone;
+  Side.SetBounds(WizardForm.WizardBitmapImage.Left, 0, WizardForm.WizardBitmapImage.Width, WizardForm.ClientHeight);
+  Picture := TBitmapImage.Create(WizardForm);
+  Picture.Parent := Side;
+  Picture.SetBounds(0, 0, Side.Width, Side.Height);
+  Picture.Stretch := True;
+  Picture.PngImage := WizardForm.WizardBitmapImage.PngImage;
+  WizardForm.WizardBitmapImage.Visible := False;
+  WizardForm.WizardBitmapImage2.Visible := False;
+  WizardForm.FilenameLabel.Visible := False;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  Side.Visible := (CurPageID = wpWelcome) or (CurPageID = wpFinished);
+  if Side.Visible then Side.BringToFront;
+end;

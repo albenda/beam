@@ -18,7 +18,7 @@ const disk = note => `<style>${font}
 
 // The side of the Windows installer: the laptop from Beam's page, with Beam on its screen.
 const side = () => {
-  const W = 656, H = 1256, x0 = 1120, w = 1090, k = W / w;
+  const W = 656, H = 1408, x0 = 1120, w = 1090, k = W / w;
   const q = [[.37451, .15448], [.62549, .15448], [.62621, .53464], [.37379, .53464]].map(([x, y]) => [x * 3300 - x0, y * 1450]);
   return `<style>${font}
     body{width:${W}px;height:${H}px;overflow:hidden;position:relative;background:#262321}
@@ -43,6 +43,6 @@ const side = () => {
   const notes = { signed: 'Then open it from Applications.', unsigned: '<b>The first time you open it</b>, the Mac says it can’t check who made Beam. Click Done, then<br>open <b>System Settings, Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.' };
   for (const [name, note] of Object.entries(notes)) for (const scale of [1, 2])
     await draw(disk(note), 660, 430, scale, `packaging/macos/dmg/${name}${scale === 2 ? '@2x' : ''}.png`);
-  await draw(side(), 656, 1256, 1, 'packaging/windows/art/side.png');
+  await draw(side(), 656, 1408, 1, 'packaging/windows/art/side.png');
   await browser.close();
 })();
