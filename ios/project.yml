@@ -97,4 +97,5 @@ schemes:
     build:
       targets: { Beam: all, BeamUITests: [test] }
     test:
+      debugEnabled: false
       targets: [BeamUITests]

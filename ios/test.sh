@@ -23,10 +23,7 @@ for name in "Studio PC" "MacBook Pro"; do
   PIDS+=($!)
 done
 
-PHONE="$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
-all = [d for r, l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l if d["name"].startswith("iPhone")]
-print(sorted(all, key=lambda d: ("Pro Max" in d["name"], d["name"]))[-1]["udid"])')"
+PHONE="$(./phone.sh)"
 xcrun simctl bootstatus "$PHONE" -b > /dev/null
 xcrun simctl status_bar "$PHONE" override --time 9:41 --batteryLevel 100 --batteryState charged --wifiBars 3 --cellularBars 4 || true
 
