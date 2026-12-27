@@ -42,11 +42,7 @@ impl Advert {
                 let _ = d.disable_interface(IfKind::Name(name));
             }
         }
-        Self {
-            daemon,
-            current: None,
-            full_name: String::new(),
-        }
+        Self { daemon, current: None, full_name: String::new() }
     }
 
     /// Call often: it only acts when the name, the port or the visibility changed.
@@ -73,12 +69,7 @@ impl Advert {
             &format!("beam-{short_id}.local."),
             "",
             port,
-            &[
-                ("id", id.as_str()),
-                ("name", short(&name)),
-                ("kind", own_kind()),
-                ("udp", &udp),
-            ][..],
+            &[("id", id.as_str()), ("name", short(&name)), ("kind", own_kind()), ("udp", &udp)][..],
         );
         match info.map(ServiceInfo::enable_addr_auto) {
             Ok(info) => {

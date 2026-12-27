@@ -19,9 +19,7 @@ use owly_radio::rundir::{RUN_DIR, RunDir};
 use owlyd::api::{self, LinkInfo, RadioProxy};
 use tokio::sync::watch;
 
-use super::{
-    AIRDROP_PORT, Interface, bluez, browse, run_receiver_manager, service_id, upsert_airdrop_peer,
-};
+use super::{AIRDROP_PORT, Interface, bluez, browse, run_receiver_manager, service_id, upsert_airdrop_peer};
 use crate::state::{SharedState, now_ms};
 
 /// The system starts the radio's service by this file, the first time it is needed.
@@ -39,9 +37,7 @@ fn burst(announce: Option<Announce>) -> Option<mdns::Burst> {
 /// The channel that Wi-Fi is on now, or nothing.
 fn wifi_channel() -> String {
     let out = std::process::Command::new("iw").arg("dev").output();
-    let text = out
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
     text.lines()
         .find_map(|l| l.trim().strip_prefix("channel ")?.split_whitespace().next())
         .unwrap_or_default()
@@ -81,13 +77,10 @@ impl Radio {
         while !*shutdown.borrow() {
             reload.mark_unchanged();
             let probe = || owly_radio::probe::from_config(RunDir::new(RUN_DIR));
-            let caps = tokio::task::spawn_blocking(probe)
-                .await
-                .unwrap_or_else(|_| Capabilities::none());
+            let caps = tokio::task::spawn_blocking(probe).await.unwrap_or_else(|_| Capabilities::none());
             let wanted = {
                 let mut s = self.state.lock();
-                s.radio.takes_wifi =
-                    matches!(caps.mode, Some(Mode::Exclusive | Mode::ActiveMonitor));
+                s.radio.takes_wifi = matches!(caps.mode, Some(Mode::Exclusive | Mode::ActiveMonitor));
                 s.radio.wifi_channel = wifi_channel();
                 s.airdrop_wanted()
             };
@@ -152,8 +145,7 @@ impl Radio {
         let link_info = match radio.acquire(0).await {
             Ok((lease_id, dict)) => {
                 owned_lease = Some(lease_id);
-                LinkInfo::from_dict(&dict)
-                    .ok_or_else(|| "owlyd sent no link details".to_string())?
+                LinkInfo::from_dict(&dict).ok_or_else(|| "owlyd sent no link details".to_string())?
             }
             Err(e) => {
                 // Check if already up
@@ -227,6 +219,7 @@ impl Radio {
         }
         exit_reason
     }
+
 }
 
 async fn run_radar_discovery(

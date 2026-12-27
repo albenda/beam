@@ -21,10 +21,8 @@ struct Running {
 pub async fn run(state: SharedState, mut shutdown: watch::Receiver<bool>) {
     let mut running: Vec<Running> = Vec::new();
     loop {
-        let now: Vec<Interface> = Interface::all()
-            .into_iter()
-            .filter(|i| !net::is_virtual(&i.name) && !i.name.starts_with("lo"))
-            .collect();
+        let now: Vec<Interface> =
+            Interface::all().into_iter().filter(|i| !net::is_virtual(&i.name) && !i.name.starts_with("lo")).collect();
         running.retain(|r| {
             let stays = now.contains(&r.iface);
             if !stays {
@@ -37,18 +35,8 @@ pub async fn run(state: SharedState, mut shutdown: watch::Receiver<bool>) {
                 continue;
             }
             let (stop, stopped) = watch::channel(false);
-            tokio::spawn(run_receiver_manager(
-                state.clone(),
-                iface.clone(),
-                None,
-                stopped.clone(),
-            ));
-            tokio::spawn(browse(
-                state.clone(),
-                iface.clone(),
-                Some(Duration::from_secs(15)),
-                stopped,
-            ));
+            tokio::spawn(run_receiver_manager(state.clone(), iface.clone(), None, stopped.clone()));
+            tokio::spawn(browse(state.clone(), iface.clone(), Some(Duration::from_secs(15)), stopped));
             running.push(Running { iface, stop });
         }
         tokio::select! {

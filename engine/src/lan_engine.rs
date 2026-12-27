@@ -35,8 +35,8 @@ use crate::identity::{self, commitment, pairing_code};
 use crate::net;
 use crate::state::{
     AutoAcceptMode, DiscoverMode, FileOfferItem, HistoryEntry, IncomingPromptView, PeerEndpoint,
-    PendingIncoming, SharedState, TransferView, classify_device, clean_label, now_ms, own_kind,
-    random_hex, summarize_files,
+    PendingIncoming, SharedState, TransferView, classify_device, own_kind, clean_label, now_ms, random_hex,
+    summarize_files,
 };
 use crate::thumb;
 
@@ -148,11 +148,7 @@ pub fn start(state: SharedState, mut shutdown: tokio::sync::watch::Receiver<bool
         };
         state.lock().lan_port = local_addr.port();
         state.broadcast_state();
-        tokio::spawn(run_discovery(
-            state.clone(),
-            local_addr.port(),
-            shutdown.clone(),
-        ));
+        tokio::spawn(run_discovery(state.clone(), local_addr.port(), shutdown.clone()));
 
         loop {
             tokio::select! {
@@ -244,9 +240,7 @@ async fn announce(state: &SharedState, sock: &UdpSocket, udp_port: u16, tcp_port
     if let Ok(bytes) = serde_json::to_vec(&beacon) {
         if !PHONE {
             for ip in net::broadcast_targets() {
-                let _ = sock
-                    .send_to(&bytes, SocketAddr::new(IpAddr::V4(ip), udp_port))
-                    .await;
+                let _ = sock.send_to(&bytes, SocketAddr::new(IpAddr::V4(ip), udp_port)).await;
             }
         }
         for to in direct {
@@ -300,28 +294,19 @@ fn note_beacon(state: &SharedState, b: Beacon, from: SocketAddr) -> bool {
 /// Shows a device that Bonjour found, and keeps announcing us to it. From then on it is
 /// treated like any other: its own announcements keep it on screen.
 pub fn found(state: &SharedState, service: Service) {
-    let Some(ip) = service.ips.first() else {
-        return;
-    };
+    let Some(ip) = service.ips.first() else { return };
     let from = SocketAddr::new(IpAddr::V4(*ip), service.udp);
     if service.id == state.lock().my_id || !identity::is_fingerprint(&service.id) {
         return;
     }
-    let addrs = service
-        .ips
-        .iter()
-        .take(8)
-        .map(|ip| SocketAddr::new(IpAddr::V4(*ip), service.udp));
+    let addrs = service.ips.iter().take(8).map(|ip| SocketAddr::new(IpAddr::V4(*ip), service.udp));
     {
         let mut s = state.lock();
         if s.found.len() < MAX_PEERS {
             s.found.insert(service.id.clone(), addrs.collect());
         }
     }
-    let known = state
-        .lock()
-        .peers
-        .contains_key(&format!("lan:{}", service.id));
+    let known = state.lock().peers.contains_key(&format!("lan:{}", service.id));
     let beacon = Beacon {
         app: APP_TAG.into(),
         id: service.id,
@@ -380,12 +365,9 @@ async fn write_msg<W: AsyncWrite + Unpin>(w: &mut W, msg: &Msg) -> io::Result<()
 
 async fn read_msg<R: AsyncBufRead + Unpin>(r: &mut R, within: Duration) -> io::Result<Msg> {
     let mut line = Vec::new();
-    let n = timeout(
-        within,
-        (&mut *r).take(MAX_MESSAGE).read_until(b'\n', &mut line),
-    )
-    .await
-    .map_err(|_| stalled())??;
+    let n = timeout(within, (&mut *r).take(MAX_MESSAGE).read_until(b'\n', &mut line))
+        .await
+        .map_err(|_| stalled())??;
     if n == 0 {
         return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "closed"));
     }
@@ -427,9 +409,7 @@ fn offer_items(files: &[FileInfo]) -> Vec<FileOfferItem> {
 fn summary_of(files: &[FileInfo], urls: &[String], lang: &str) -> String {
     if urls.is_empty()
         && let Some((top, _)) = files.first().and_then(|f| f.name.split_once('/'))
-        && files
-            .iter()
-            .all(|f| f.name.split_once('/').is_some_and(|(t, _)| t == top))
+        && files.iter().all(|f| f.name.split_once('/').is_some_and(|(t, _)| t == top))
     {
         return top.to_string();
     }
@@ -444,9 +424,7 @@ fn is_web_link(u: &str) -> bool {
 
 async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> io::Result<()> {
     let _ = tcp.set_nodelay(true);
-    let tls = timeout(HANDSHAKE_TIME, acceptor.accept(tcp))
-        .await
-        .map_err(|_| stalled())??;
+    let tls = timeout(HANDSHAKE_TIME, acceptor.accept(tcp)).await.map_err(|_| stalled())??;
     let sender_id = tls
         .get_ref()
         .1
@@ -461,22 +439,14 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
         return Err(bad("expected hello"));
     };
     let my_nonce = random_hex(16);
-    write_msg(
-        io.get_mut(),
-        &Msg::Welcome {
-            nonce: my_nonce.clone(),
-        },
-    )
-    .await?;
+    write_msg(io.get_mut(), &Msg::Welcome { nonce: my_nonce.clone() }).await?;
     let Msg::Offer { nonce, files, urls } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
         return Err(bad("expected offer"));
     };
     if commitment(&nonce) != commit {
         return Err(bad("the pairing numbers don't match"));
     }
-    let total = files
-        .iter()
-        .try_fold(0u64, |sum, f| sum.checked_add(f.size));
+    let total = files.iter().try_fold(0u64, |sum, f| sum.checked_add(f.size));
     let Some(total) = total.filter(|_| {
         files.len() <= MAX_FILES
             && urls.len() <= MAX_URLS
@@ -505,14 +475,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
         let mut answer = None;
         if !refused {
             let view = new_transfer(
-                &tid,
-                &sender_key,
-                &s.kind_of(&sender_key, &name),
-                "receive",
-                &name,
-                &summary,
-                total,
-                &urls,
+                &tid, &sender_key, &s.kind_of(&sender_key, &name), "receive", &name, &summary, total, &urls,
                 if auto { "transferring" } else { "asking" },
             );
             s.transfers.insert(0, view);
@@ -536,13 +499,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
                     can_trust: !trusted,
                     code: (!trusted).then(|| code.clone()),
                 };
-                s.incoming.insert(
-                    tid.clone(),
-                    PendingIncoming {
-                        view,
-                        reply: Some(tx),
-                    },
-                );
+                s.incoming.insert(tid.clone(), PendingIncoming { view, reply: Some(tx) });
                 answer = Some(rx);
             }
         }
@@ -560,12 +517,9 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
             serde_json::json!({ "id": tid, "sender_name": name, "summary": summary }),
         );
     } else {
-        state.broadcast_event(
-            "incoming_prompt",
-            serde_json::json!({
-                "id": tid, "sender_name": name, "summary": summary,
-            }),
-        );
+        state.broadcast_event("incoming_prompt", serde_json::json!({
+            "id": tid, "sender_name": name, "summary": summary,
+        }));
     }
     if let Some(answer) = answer {
         let accepted = tokio::select! {
@@ -663,9 +617,7 @@ where
         let mut left = f.size;
         while left > 0 {
             let want = left.min(CHUNK as u64) as usize;
-            let n = timeout(STALL_TIME, io.read(&mut buf[..want]))
-                .await
-                .map_err(|_| stalled())??;
+            let n = timeout(STALL_TIME, io.read(&mut buf[..want])).await.map_err(|_| stalled())??;
             if n == 0 {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
@@ -796,30 +748,15 @@ pub async fn send(
     if list.is_empty() && urls.is_empty() {
         return Err("nothing_to_send".into());
     }
-    let infos: Vec<FileInfo> = list
-        .iter()
-        .map(|f| FileInfo {
-            name: f.name.clone(),
-            size: f.size,
-        })
-        .collect();
+    let infos: Vec<FileInfo> =
+        list.iter().map(|f| FileInfo { name: f.name.clone(), size: f.size }).collect();
     let total: u64 = infos.iter().map(|i| i.size).sum();
     let summary = summary_of(&infos, &urls, &state.lock().language);
 
     let tid = format!("lan-tx-{}", random_hex(5));
     state.lock().transfers.insert(
         0,
-        new_transfer(
-            &tid,
-            &peer.id,
-            &peer.device_kind,
-            "send",
-            &peer.name,
-            &summary,
-            total,
-            &urls,
-            "asking",
-        ),
+        new_transfer(&tid, &peer.id, &peer.device_kind, "send", &peer.name, &summary, total, &urls, "asking"),
     );
     let cancel = state.cancellable(&tid);
     state.broadcast_state();
@@ -834,10 +771,7 @@ pub async fn send(
         };
         match result {
             Ok(Outcome::Delivered) => {
-                finish(
-                    &state, &tid, "send", &peer.name, summary, total, &paths, urls,
-                )
-                .await;
+                finish(&state, &tid, "send", &peer.name, summary, total, &paths, urls).await;
             }
             Ok(Outcome::Declined) => state.end_transfer(&tid, "declined", None),
             Err(e) => state.end_transfer(&tid, "failed", Some(error_code(&e))),
@@ -866,12 +800,7 @@ async fn send_files(
     })
     .await
     .map_err(|_| io::Error::from(io::ErrorKind::HostUnreachable))??;
-    let actual = tls
-        .get_ref()
-        .1
-        .peer_certificates()
-        .and_then(|c| c.first())
-        .map(identity::fingerprint);
+    let actual = tls.get_ref().1.peer_certificates().and_then(|c| c.first()).map(identity::fingerprint);
     if actual.as_deref() != Some(expected_id) {
         return Err(io::Error::other("wrong_device"));
     }
@@ -879,14 +808,7 @@ async fn send_files(
 
     let nonce = random_hex(16);
     let my_name = state.lock().device_name.clone();
-    write_msg(
-        io.get_mut(),
-        &Msg::Hello {
-            name: my_name,
-            commit: commitment(&nonce),
-        },
-    )
-    .await?;
+    write_msg(io.get_mut(), &Msg::Hello { name: my_name, commit: commitment(&nonce) }).await?;
     let Msg::Welcome { nonce: theirs } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
         return Err(bad("expected welcome"));
     };
@@ -900,15 +822,7 @@ async fn send_files(
     }
     state.broadcast_state();
 
-    write_msg(
-        io.get_mut(),
-        &Msg::Offer {
-            nonce,
-            files: infos,
-            urls: urls.to_vec(),
-        },
-    )
-    .await?;
+    write_msg(io.get_mut(), &Msg::Offer { nonce, files: infos, urls: urls.to_vec() }).await?;
     match read_msg(&mut io, PROMPT_TIME + HANDSHAKE_TIME).await? {
         Msg::Accept => {}
         Msg::Decline => return Ok(Outcome::Declined),
@@ -930,9 +844,7 @@ async fn send_files(
             if n == 0 {
                 return Err(io::Error::other("file_changed"));
             }
-            timeout(STALL_TIME, io.get_mut().write_all(&buf[..n]))
-                .await
-                .map_err(|_| stalled())??;
+            timeout(STALL_TIME, io.get_mut().write_all(&buf[..n])).await.map_err(|_| stalled())??;
             left -= n as u64;
             sent += n as u64;
             if last_emit.elapsed() >= Duration::from_millis(100) {
@@ -941,9 +853,7 @@ async fn send_files(
             }
         }
     }
-    timeout(STALL_TIME, io.get_mut().flush())
-        .await
-        .map_err(|_| stalled())??;
+    timeout(STALL_TIME, io.get_mut().flush()).await.map_err(|_| stalled())??;
     // Only the receiver knows that everything was saved.
     match read_msg(&mut io, STALL_TIME * 2).await? {
         Msg::Done => Ok(Outcome::Delivered),
@@ -958,23 +868,14 @@ mod tests {
     #[test]
     fn only_web_links_are_accepted() {
         assert!(is_web_link("https://example.com/a?b=c&d"));
-        for u in [
-            "file:///etc/passwd",
-            "javascript:alert(1)",
-            "calc.exe",
-            "https://a b",
-            "ms-settings:",
-        ] {
+        for u in ["file:///etc/passwd", "javascript:alert(1)", "calc.exe", "https://a b", "ms-settings:"] {
             assert!(!is_web_link(u), "{u}");
         }
     }
 
     #[test]
     fn a_folder_is_named_after_itself() {
-        let f = |n: &str| FileInfo {
-            name: n.into(),
-            size: 1,
-        };
+        let f = |n: &str| FileInfo { name: n.into(), size: 1 };
         assert_eq!(summary_of(&[f("Trip/a"), f("Trip/b/c")], &[], "en"), "Trip");
         assert_eq!(summary_of(&[f("Trip/a"), f("x.zip")], &[], "he"), "2 קבצים");
     }

@@ -288,9 +288,9 @@ pub fn prepare(paths: &[PathBuf], compressor: Compressor) -> io::Result<(Offer, 
         return Err(invalid("nothing to send".into()));
     }
 
-    let all_precompressed = items
-        .iter()
-        .all(|(name, path)| path.is_file() && is_precompressed(name));
+    let all_precompressed = items.iter().all(|(name, path)| {
+        path.is_file() && is_precompressed(name)
+    });
     let level = if all_precompressed {
         Compression::none()
     } else {
@@ -346,39 +346,11 @@ fn is_precompressed(name: &str) -> bool {
         .unwrap_or_default();
     matches!(
         ext.as_str(),
-        "jpg"
-            | "jpeg"
-            | "png"
-            | "gif"
-            | "webp"
-            | "heic"
-            | "heif"
-            | "avif"
-            | "mov"
-            | "mp4"
-            | "m4v"
-            | "mkv"
-            | "webm"
-            | "avi"
-            | "m4a"
-            | "mp3"
-            | "aac"
-            | "flac"
-            | "ogg"
-            | "opus"
-            | "zip"
-            | "gz"
-            | "tgz"
-            | "bz2"
-            | "xz"
-            | "zst"
-            | "7z"
-            | "rar"
-            | "dmg"
-            | "deb"
-            | "rpm"
-            | "apk"
-            | "ipa"
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "avif"
+            | "mov" | "mp4" | "m4v" | "mkv" | "webm" | "avi"
+            | "m4a" | "mp3" | "aac" | "flac" | "ogg" | "opus"
+            | "zip" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "7z" | "rar"
+            | "dmg" | "deb" | "rpm" | "apk" | "ipa"
     )
 }
 

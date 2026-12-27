@@ -24,9 +24,6 @@ pub async fn show_network(on: bool) -> io::Result<()> {
         return Err(io::Error::other("macOS refused the setting"));
     }
     // Both read it once, when they start, and macOS starts them again right away.
-    tokio::process::Command::new("/usr/bin/killall")
-        .args(["sharingd", "Finder"])
-        .status()
-        .await?;
+    tokio::process::Command::new("/usr/bin/killall").args(["sharingd", "Finder"]).status().await?;
     Ok(())
 }

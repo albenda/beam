@@ -35,17 +35,10 @@ fn http(port: u16, request: &str, body: &[u8]) -> Reply {
     s.write_all(body).unwrap();
     let mut out = Vec::new();
     let _ = s.read_to_end(&mut out);
-    let cut = out
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .unwrap_or(out.len());
+    let cut = out.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(out.len());
     let head = String::from_utf8_lossy(&out[..cut]).to_string();
     Reply {
-        status: head
-            .split(' ')
-            .nth(1)
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0),
+        status: head.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0),
         head,
         body: out.get(cut + 4..).unwrap_or(&[]).to_vec(),
     }
@@ -99,12 +92,7 @@ impl Beam {
                 if e.path().is_dir() {
                     walk(root, &e.path(), out);
                 } else {
-                    let name = e
-                        .path()
-                        .strip_prefix(root)
-                        .unwrap()
-                        .to_string_lossy()
-                        .replace('\\', "/");
+                    let name = e.path().strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
                     out.push((name, std::fs::read(e.path()).unwrap_or_default()));
                 }
             }
@@ -125,10 +113,7 @@ impl Beam {
     fn state(&self) -> Value {
         let r = http(
             self.port,
-            &format!(
-                "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nCookie: {}\r\n\r\n",
-                self.port, self.cookie
-            ),
+            &format!("GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nCookie: {}\r\n\r\n", self.port, self.cookie),
             b"",
         );
         serde_json::from_slice(&r.body).unwrap()
@@ -140,9 +125,7 @@ impl Beam {
             self.port,
             &format!(
                 "POST /api/action HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nCookie: {}\r\nContent-Length: {}\r\n\r\n",
-                self.port,
-                self.cookie,
-                body.len()
+                self.port, self.cookie, body.len()
             ),
             body.as_bytes(),
         );
@@ -151,11 +134,7 @@ impl Beam {
 
     fn sees(&self, name: &str) -> Value {
         wait(&format!("{name} to appear"), || {
-            self.state()["peers"]
-                .as_array()?
-                .iter()
-                .find(|p| p["name"] == name)
-                .cloned()
+            self.state()["peers"].as_array()?.iter().find(|p| p["name"] == name).cloned()
         })
     }
 
@@ -165,25 +144,15 @@ impl Beam {
 
     fn transfer(&self, status: &str) -> Value {
         wait(&format!("a transfer that is {status}"), || {
-            self.state()["transfers"]
-                .as_array()?
-                .iter()
-                .find(|t| t["status"] == status)
-                .cloned()
+            self.state()["transfers"].as_array()?.iter().find(|t| t["status"] == status).cloned()
         })
     }
 
     fn phone(&self) -> (u16, String) {
-        let url = self.state()["me"]["turbo_url"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let url = self.state()["me"]["turbo_url"].as_str().unwrap().to_string();
         let rest = url.strip_prefix("http://").unwrap();
         let (host, path) = rest.split_once('/').unwrap();
-        (
-            host.rsplit(':').next().unwrap().parse().unwrap(),
-            format!("/{path}"),
-        )
+        (host.rsplit(':').next().unwrap().parse().unwrap(), format!("/{path}"))
     }
 }
 
@@ -200,11 +169,7 @@ fn wait<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
 
 /// A discovery port of its own, so that tests running side by side don't see each other.
 fn free_udp_port() -> u16 {
-    UdpSocket::bind("0.0.0.0:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port()
 }
 
 fn pair() -> (Beam, Beam) {
@@ -213,9 +178,7 @@ fn pair() -> (Beam, Beam) {
 }
 
 fn big_file() -> Vec<u8> {
-    (0..3_000_001u32)
-        .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
-        .collect()
+    (0..3_000_001u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect()
 }
 
 #[test]
@@ -237,16 +200,8 @@ fn files_and_folders_arrive_whole_after_the_codes_match() {
     assert_eq!(ask["total_bytes"], big.len() + 3);
     let code = ask["code"].as_str().unwrap();
     assert_eq!(code.len(), 6);
-    assert_eq!(
-        a.transfer("asking")["code"],
-        code,
-        "both screens must show the same code"
-    );
-    assert_eq!(
-        b.received().len(),
-        1,
-        "nothing may arrive before the answer"
-    );
+    assert_eq!(a.transfer("asking")["code"], code, "both screens must show the same code");
+    assert_eq!(b.received().len(), 1, "nothing may arrive before the answer");
 
     b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true, "trust_sender": true }));
     a.transfer("completed");
@@ -258,21 +213,12 @@ fn files_and_folders_arrive_whole_after_the_codes_match() {
         ("סרטון מהטיול.mov".into(), b"already here".to_vec()),
     ];
     want.sort();
-    assert!(
-        b.received() == want,
-        "{:?}",
-        b.received().iter().map(|f| &f.0).collect::<Vec<_>>()
-    );
+    assert!(b.received() == want, "{:?}", b.received().iter().map(|f| &f.0).collect::<Vec<_>>());
 
     // Trusted now, so the next file needs no question.
     let again = a.write("again.txt", b"hello");
     a.act(json!({ "action": "send", "peer_id": to, "paths": [again] }));
-    wait("the second file", || {
-        b.received()
-            .iter()
-            .any(|f| f.0 == "again.txt" && f.1 == b"hello")
-            .then_some(())
-    });
+    wait("the second file", || b.received().iter().any(|f| f.0 == "again.txt" && f.1 == b"hello").then_some(()));
 }
 
 #[test]
@@ -280,16 +226,11 @@ fn a_copied_name_is_not_trusted() {
     let port = free_udp_port();
     let (a, b) = (Beam::start("Alpha", port), Beam::start("Bravo", port));
     let key = b.sees("Alpha")["id"].clone();
-    assert_eq!(
-        b.act(json!({ "action": "toggle_trust", "key": key, "name": "Alpha", "trusted": true }))["ok"],
-        true
-    );
+    assert_eq!(b.act(json!({ "action": "toggle_trust", "key": key, "name": "Alpha", "trusted": true }))["ok"], true);
     // Trust can't be tied to a name.
     assert_eq!(b.act(json!({ "action": "toggle_trust", "key": "name:alpha", "name": "Alpha", "trusted": true }))["ok"], false);
     drop(a);
-    wait("Alpha to leave", || {
-        b.state()["peers"].as_array()?.is_empty().then_some(())
-    });
+    wait("Alpha to leave", || b.state()["peers"].as_array()?.is_empty().then_some(()));
 
     let impostor = Beam::start("Alpha", port);
     let f = impostor.write("x.txt", b"x");
@@ -312,10 +253,7 @@ fn links_arrive_as_links() {
     let ask = b.prompt();
     b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true }));
     a.transfer("completed");
-    assert_eq!(
-        b.transfer("completed")["urls"][0],
-        "https://example.com/a?b=1&c=2"
-    );
+    assert_eq!(b.transfer("completed")["urls"][0], "https://example.com/a?b=1&c=2");
 }
 
 #[test]
@@ -345,9 +283,7 @@ fn either_side_can_cancel() {
     let id = a.transfer("asking")["id"].clone();
     a.act(json!({ "action": "cancel_transfer", "id": id }));
     a.transfer("cancelled");
-    wait("the question to go", || {
-        b.state()["incoming"].as_array()?.is_empty().then_some(())
-    });
+    wait("the question to go", || b.state()["incoming"].as_array()?.is_empty().then_some(()));
     // In the middle, by the receiver.
     a.act(json!({ "action": "send", "peer_id": to, "paths": [f] }));
     let ask = b.prompt();
@@ -367,48 +303,24 @@ fn other_web_pages_cannot_control_beam() {
     let post = |extra: &str, host: &str| {
         http(
             a.port,
-            &format!(
-                "POST /api/action HTTP/1.1\r\nHost: {host}\r\n{extra}Content-Length: {}\r\n\r\n",
-                body.len()
-            ),
+            &format!("POST /api/action HTTP/1.1\r\nHost: {host}\r\n{extra}Content-Length: {}\r\n\r\n", body.len()),
             body.as_bytes(),
         )
         .status
     };
     let cookie = format!("Cookie: {}\r\n", a.cookie);
     assert_eq!(post("", &host), 403, "no secret");
-    assert_eq!(
-        post(&format!("{cookie}Origin: https://evil.example\r\n"), &host),
-        403,
-        "another site"
-    );
-    assert_eq!(
-        post(&cookie, "evil.example"),
-        403,
-        "another name for this computer"
-    );
+    assert_eq!(post(&format!("{cookie}Origin: https://evil.example\r\n"), &host), 403, "another site");
+    assert_eq!(post(&cookie, "evil.example"), 403, "another name for this computer");
     for path in ["/", "/api/state", "/api/events", "/?key=wrong"] {
-        assert_eq!(
-            http(
-                a.port,
-                &format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n"),
-                b""
-            )
-            .status,
-            403,
-            "{path}"
-        );
+        assert_eq!(http(a.port, &format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n"), b"").status, 403, "{path}");
     }
     // Even from our own window, only files of a transfer can be opened.
     let own = a.act(serde_json::from_str(body).unwrap());
     assert_eq!(own["error"], "file_gone");
 
     let (_, key) = a.cookie.split_once('=').unwrap();
-    let login = http(
-        a.port,
-        &format!("GET /?key={key} HTTP/1.1\r\nHost: {host}\r\n\r\n"),
-        b"",
-    );
+    let login = http(a.port, &format!("GET /?key={key} HTTP/1.1\r\nHost: {host}\r\n\r\n"), b"");
     assert_eq!(login.status, 303);
     assert!(login.head.contains("HttpOnly; SameSite=Strict"));
 }
@@ -419,13 +331,7 @@ fn a_phone_can_send_and_download() {
     let (port, path) = a.phone();
     let data = big_file();
     let up = |name: &str, claim: usize, body: &[u8]| {
-        http(
-            port,
-            &format!(
-                "POST {path}/upload?name={name}&sender=iPhone HTTP/1.1\r\nContent-Length: {claim}\r\n\r\n"
-            ),
-            body,
-        )
+        http(port, &format!("POST {path}/upload?name={name}&sender=iPhone HTTP/1.1\r\nContent-Length: {claim}\r\n\r\n"), body)
     };
     assert_eq!(up("..%2F..%2FIMG%201.MOV", data.len(), &data).status, 200);
     assert_eq!(a.received(), [("IMG 1.MOV".to_string(), data.clone())]);
@@ -434,20 +340,12 @@ fn a_phone_can_send_and_download() {
     // A connection that drops half-way is a failure, not a shorter file.
     {
         let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
-        s.write_all(
-            format!("POST {path}/upload?name=cut.mov HTTP/1.1\r\nContent-Length: 5000\r\n\r\nhalf")
-                .as_bytes(),
-        )
-        .unwrap();
+        s.write_all(format!("POST {path}/upload?name=cut.mov HTTP/1.1\r\nContent-Length: 5000\r\n\r\nhalf").as_bytes()).unwrap();
         a.transfer("transferring");
     }
     a.transfer("failed");
     assert_eq!(a.received().len(), 1);
-    let no_length = http(
-        port,
-        &format!("POST {path}/upload?name=x HTTP/1.1\r\n\r\n"),
-        b"",
-    );
+    let no_length = http(port, &format!("POST {path}/upload?name=x HTTP/1.1\r\n\r\n"), b"");
     assert_eq!(no_length.status, 411);
 
     let f = a.write("תמונה.jpg", b"picture");
@@ -455,49 +353,27 @@ fn a_phone_can_send_and_download() {
     let staged = http(port, &format!("GET {path}/staged HTTP/1.1\r\n\r\n"), b"");
     let staged: Value = serde_json::from_slice(&staged.body).unwrap();
     let id = staged["staged"][0]["id"].as_str().unwrap();
-    let got = http(
-        port,
-        &format!("GET {path}/download/{id} HTTP/1.1\r\n\r\n"),
-        b"",
-    );
+    let got = http(port, &format!("GET {path}/download/{id} HTTP/1.1\r\n\r\n"), b"");
     assert_eq!(got.body, b"picture");
     assert!(got.head.contains("filename*=UTF-8''%D7%AA"));
 
     // Wrong, replaced and switched-off codes don't work.
     assert_eq!(http(port, "GET /drop/ HTTP/1.1\r\n\r\n", b"").status, 403);
-    assert_eq!(
-        http(port, &format!("GET {path}x HTTP/1.1\r\n\r\n"), b"").status,
-        403
-    );
+    assert_eq!(http(port, &format!("GET {path}x HTTP/1.1\r\n\r\n"), b"").status, 403);
     a.act(json!({ "action": "renew_turbo" }));
-    assert_eq!(
-        http(port, &format!("GET {path} HTTP/1.1\r\n\r\n"), b"").status,
-        403
-    );
+    assert_eq!(http(port, &format!("GET {path} HTTP/1.1\r\n\r\n"), b"").status, 403);
     let (_, fresh) = a.phone();
-    assert_eq!(
-        http(port, &format!("GET {fresh} HTTP/1.1\r\n\r\n"), b"").status,
-        200
-    );
+    assert_eq!(http(port, &format!("GET {fresh} HTTP/1.1\r\n\r\n"), b"").status, 200);
     a.act(json!({ "action": "set_settings", "mode": "Off" }));
-    assert_eq!(
-        http(port, &format!("GET {fresh} HTTP/1.1\r\n\r\n"), b"").status,
-        403
-    );
+    assert_eq!(http(port, &format!("GET {fresh} HTTP/1.1\r\n\r\n"), b"").status, 403);
 }
 
 #[test]
 fn a_second_start_finds_the_first_and_quit_works() {
     let mut a = Beam::start("Alpha", free_udp_port());
-    let out = Beam::command(a.dir.path(), 1)
-        .stdout(Stdio::piped())
-        .output()
-        .unwrap();
+    let out = Beam::command(a.dir.path(), 1).stdout(Stdio::piped()).output().unwrap();
     assert!(out.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout).trim(),
-        "BEAM_ALREADY_RUNNING"
-    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "BEAM_ALREADY_RUNNING");
     a.act(json!({ "action": "quit" }));
     let code = wait("the engine to stop", || a.child.try_wait().unwrap());
     assert!(code.success());
@@ -520,10 +396,7 @@ fn a_new_version_replaces_the_old_one_still_running() {
     });
     assert!(old.child.wait().unwrap().success());
     std::thread::sleep(Duration::from_millis(500));
-    assert!(
-        session.exists(),
-        "the old engine must not delete the new one's session file"
-    );
+    assert!(session.exists(), "the old engine must not delete the new one's session file");
     new.kill().unwrap();
     new.wait().unwrap();
 }
@@ -539,31 +412,20 @@ fn an_iphone_finds_a_computer_and_is_answered() {
     let bonjour = mdns_sd::ServiceDaemon::new().unwrap();
     let found = bonjour.browse(beam_engine::bonjour::SERVICE).unwrap();
     let service = wait("the computer in Bonjour", || match found.try_recv() {
-        Ok(mdns_sd::ServiceEvent::ServiceResolved(s))
-            if s.get_property_val_str("id") == Some(&id) =>
-        {
-            Some(s)
-        }
+        Ok(mdns_sd::ServiceEvent::ServiceResolved(s)) if s.get_property_val_str("id") == Some(&id) => Some(s),
         _ => None,
     });
     assert_eq!(service.get_property_val_str("name"), Some("Alpha"));
-    assert_eq!(
-        service.get_property_val_str("udp"),
-        Some(port.to_string().as_str())
-    );
+    assert_eq!(service.get_property_val_str("udp"), Some(port.to_string().as_str()));
     let _ = bonjour.shutdown();
 
     let phone = UdpSocket::bind("127.0.0.1:0").unwrap();
-    phone
-        .set_read_timeout(Some(Duration::from_millis(200)))
-        .unwrap();
+    phone.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
     let hello = json!({
         "app": "beam/3", "id": "ab".repeat(32), "name": "My phone", "kind": "iphone", "port": 9, "direct": true,
     });
     wait("an answer to the phone", || {
-        phone
-            .send_to(hello.to_string().as_bytes(), ("127.0.0.1", port))
-            .unwrap();
+        phone.send_to(hello.to_string().as_bytes(), ("127.0.0.1", port)).unwrap();
         let mut buf = [0; 2048];
         let (n, _) = phone.recv_from(&mut buf).ok()?;
         let answer: Value = serde_json::from_slice(&buf[..n]).ok()?;

@@ -283,11 +283,7 @@ pub fn now_ms() -> u64 {
 }
 
 pub fn classify_device(name: &str, model: &str) -> &'static str {
-    let hay = format!(
-        "{} {}",
-        name.to_ascii_lowercase(),
-        model.to_ascii_lowercase()
-    );
+    let hay = format!("{} {}", name.to_ascii_lowercase(), model.to_ascii_lowercase());
     if hay.contains("iphone") {
         "iphone"
     } else if hay.contains("ipad") {
@@ -334,13 +330,9 @@ pub fn own_kind() -> &'static str {
     {
         static KIND: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
         KIND.get_or_init(|| {
-            let battery = std::process::Command::new("pmset")
-                .args(["-g", "batt"])
-                .output();
+            let battery = std::process::Command::new("pmset").args(["-g", "batt"]).output();
             match battery {
-                Ok(o) if String::from_utf8_lossy(&o.stdout).contains("InternalBattery") => {
-                    "macbook"
-                }
+                Ok(o) if String::from_utf8_lossy(&o.stdout).contains("InternalBattery") => "macbook",
                 _ => "mac",
             }
         })
@@ -430,16 +422,8 @@ pub fn summarize_files(files: &[FileOfferItem], urls: &[String], lang: &str) -> 
                 (p, v) => return format!("{p} תמונות ו־{v} סרטונים"),
             }
         } else {
-            let p_word = if photos == 1 {
-                "1 photo"
-            } else {
-                &format!("{photos} photos")
-            };
-            let v_word = if videos == 1 {
-                "1 video"
-            } else {
-                &format!("{videos} videos")
-            };
+            let p_word = if photos == 1 { "1 photo" } else { &format!("{photos} photos") };
+            let v_word = if videos == 1 { "1 video" } else { &format!("{videos} videos") };
             match (photos, videos) {
                 (_, 0) => return p_word.to_string(),
                 (0, _) => return v_word.to_string(),
@@ -502,19 +486,13 @@ pub fn session_path() -> PathBuf {
 }
 
 fn computer_name() -> String {
-    let raw = std::env::var("COMPUTERNAME")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            #[cfg(target_os = "macos")]
-            let out = std::process::Command::new("scutil")
-                .args(["--get", "ComputerName"])
-                .output();
-            #[cfg(not(target_os = "macos"))]
-            let out = std::process::Command::new("hostname").output();
-            out.ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        });
+    let raw = std::env::var("COMPUTERNAME").ok().filter(|s| !s.is_empty()).or_else(|| {
+        #[cfg(target_os = "macos")]
+        let out = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output();
+        #[cfg(not(target_os = "macos"))]
+        let out = std::process::Command::new("hostname").output();
+        out.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    });
     clean_label(&raw.unwrap_or_default()).unwrap_or_else(|| "Beam".into())
 }
 
@@ -522,9 +500,7 @@ fn computer_name() -> String {
 pub fn clean_label(raw: &str) -> Option<String> {
     let s: String = raw
         .chars()
-        .filter(|c| {
-            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
+        .filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
         .take(64)
         .collect();
     let s = s.trim();
@@ -559,8 +535,7 @@ impl SharedState {
             .unwrap_or_default();
         // Versions before 3 trusted devices by name, which anyone could copy. Drop those.
         cfg.contacts.retain(|key, _| {
-            key.strip_prefix("lan:")
-                .is_some_and(identity::is_fingerprint)
+            key.strip_prefix("lan:").is_some_and(identity::is_fingerprint)
         });
         let device_name = cfg
             .device_name
@@ -611,10 +586,7 @@ impl SharedState {
                 ui_token: random_hex(32),
                 turbo_used: Instant::now(),
                 cancels: HashMap::new(),
-                radio: RadioStatus {
-                    state: "none",
-                    ..RadioStatus::default()
-                },
+                radio: RadioStatus { state: "none", ..RadioStatus::default() },
                 airdrop: cfg.airdrop,
                 peers: HashMap::new(),
                 found: HashMap::new(),
@@ -642,14 +614,7 @@ impl SharedState {
 
         let demo_peers = [
             ("demo-mbp", "MacBook Pro", "Beam", "macbook", "lan", true),
-            (
-                "demo-pc",
-                "Windows Studio PC",
-                "Beam",
-                "desktop",
-                "lan",
-                false,
-            ),
+            ("demo-pc", "Windows Studio PC", "Beam", "desktop", "lan", false),
             ("demo-mac", "Living Room Mac", "Beam", "mac", "lan", false),
         ];
         s.peers.clear();
@@ -745,11 +710,8 @@ impl SharedState {
 
         let mut peers: Vec<PeerEndpoint> = s.peers.values().cloned().collect();
         // A computer with both Beam and AirDrop is shown once, the way that proves who it is.
-        let beams: Vec<String> = peers
-            .iter()
-            .filter(|p| p.transport == "lan")
-            .map(|p| p.name.clone())
-            .collect();
+        let beams: Vec<String> =
+            peers.iter().filter(|p| p.transport == "lan").map(|p| p.name.clone()).collect();
         peers.retain(|p| p.transport == "lan" || !beams.contains(&p.name));
         for p in &mut peers {
             p.trusted = s.contacts.contains_key(&p.id);
@@ -819,11 +781,7 @@ impl SharedState {
     /// Trusts a computer, or stops trusting it. Only an id that the TLS handshake can prove
     /// is accepted, never a name.
     pub fn trust_device(&self, key: &str, name: &str, trusted: bool) -> bool {
-        if trusted
-            && !key
-                .strip_prefix("lan:")
-                .is_some_and(identity::is_fingerprint)
-        {
+        if trusted && !key.strip_prefix("lan:").is_some_and(identity::is_fingerprint) {
             return false;
         }
         {
@@ -953,10 +911,7 @@ impl SharedState {
                 s.lan_ip = ip;
                 changed = true;
             }
-            let busy = s
-                .transfers
-                .iter()
-                .any(|t| t.transport == "turbo" && t.status == "transferring");
+            let busy = s.transfers.iter().any(|t| t.transport == "turbo" && t.status == "transferring");
             if !busy && s.turbo_used.elapsed().as_secs() > TURBO_IDLE_SECS {
                 s.turbo_token = random_hex(16);
                 s.turbo_used = Instant::now();
