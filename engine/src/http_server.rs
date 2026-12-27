@@ -735,7 +735,7 @@ fn open_system_target(target: &str) {
 }
 
 /// Starts a helper program and collects it when it ends, so none stays behind as a zombie.
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(target_os = "windows"))]
 fn spawn_and_forget(cmd: &mut std::process::Command) {
     if let Ok(mut child) = cmd.spawn() {
         std::thread::spawn(move || child.wait());
@@ -743,8 +743,16 @@ fn spawn_and_forget(cmd: &mut std::process::Command) {
 }
 
 fn reveal_in_file_manager(path: &Path) {
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
-    let _ = opener::reveal(path);
+    #[cfg(target_os = "macos")]
+    spawn_and_forget(std::process::Command::new("/usr/bin/open").arg("-R").arg(path));
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer wants the quotes around the path alone. A Windows path can't hold one.
+        let _ = std::process::Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{}\"", path.display()))
+            .spawn();
+    }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         if let Ok(abs) = std::path::absolute(path)

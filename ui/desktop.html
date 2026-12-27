@@ -132,6 +132,7 @@
   }
   .stage-hint { font-size: 13px; color: var(--ink-3); text-align: center; padding: 2px 12px; border-radius: 12px; background: var(--canvas); }
   .stage-hint:empty { display: none; }
+  body:has(#dropVeil:not([style*="none"])) .stage-hint { visibility: hidden; }
   .queued-banner {
     display: inline-flex; align-items: center; gap: 10px; max-width: 100%;
     padding: 6px 7px 6px 16px; border-radius: 999px;
@@ -477,7 +478,7 @@
       emptyTitle: 'Looking for devices',
       emptyDesc: (n) => airdropOn()
         ? `On an iPhone, iPad or Mac: Share, <strong>AirDrop</strong>, <strong>${n}</strong>. Another computer with Beam shows up here by itself.`
-        : `Open Beam on another computer or iPhone on this network and it shows up here. A phone without Beam can scan a code instead.`,
+        : `Open Beam on another computer on this network and it shows up here. A phone can scan a code instead.`,
       scanNow: 'Look again',
       waitingAccept: 'Waiting…',
       incomingAsk: 'Incoming…',
@@ -529,7 +530,7 @@
       visible: { Everyone: 'Visible to everyone', Contacts: 'Visible to trusted only', Off: 'Not visible' },
       modes: [['Everyone', 'Everyone', 'Anyone on this network can ask to send'], ['Contacts', 'Trusted only', 'Requests from other computers are declined'], ['Off', 'No one', 'You can still send']],
       connectPhone: 'Use a phone',
-      savesTo: 'Saved in Downloads',
+      savesTo: 'Saves to Downloads',
       settings: 'Settings',
       done: 'Done',
       edit: 'Change',
@@ -597,7 +598,7 @@
       autoAll: 'לקבל הכול',
       autoTrusted: 'מוכרים',
       autoAsk: 'לשאול תמיד',
-      dropVeil: 'שחרר קבצים לשליחה ב־Beam',
+      dropVeil: 'משחררים את הקבצים כדי לשלוח',
       filesReady: (n) => `${n} קבצים מוכנים לשליחה`,
       clickDevice: 'לוחצים על מכשיר כדי לשלוח',
       cancel: 'ביטול',
@@ -606,7 +607,7 @@
       emptyTitle: 'מחפש מכשירים',
       emptyDesc: (n) => airdropOn()
         ? `באייפון, באייפד או במק: שיתוף, <strong>AirDrop</strong>, <strong>${n}</strong>. מחשב נוסף עם Beam מופיע כאן מעצמו.`
-        : `פותחים Beam במחשב נוסף או באייפון באותה רשת, והוא מופיע כאן. טלפון בלי Beam יכול לסרוק קוד.`,
+        : `פותחים Beam במחשב נוסף באותה רשת, והוא מופיע כאן. עם טלפון סורקים קוד.`,
       scanNow: 'חיפוש חוזר',
       waitingAccept: 'ממתין לאישור…',
       incomingAsk: 'בקשה נכנסת…',
@@ -658,7 +659,7 @@
       visible: { Everyone: 'גלוי לכולם', Contacts: 'גלוי למוכרים בלבד', Off: 'לא גלוי' },
       modes: [['Everyone', 'כולם', 'כל מי שברשת הזאת יכול לבקש לשלוח'], ['Contacts', 'מוכרים בלבד', 'בקשות ממחשבים אחרים נדחות'], ['Off', 'אף אחד', 'עדיין אפשר לשלוח מכאן']],
       connectPhone: 'חיבור טלפון',
-      savesTo: 'נשמר בהורדות',
+      savesTo: 'יישמר בהורדות',
       settings: 'הגדרות',
       done: 'סיום',
       edit: 'שינוי',
