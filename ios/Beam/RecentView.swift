@@ -23,7 +23,7 @@ struct RecentView: View {
                 if !engine.history.isEmpty {
                     ToolbarItem(placement: .topBarLeading) { Button("Clear") { engine.clearHistory() } }
                 }
-                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.accessibilityIdentifier("done") }
             }
         }
     }

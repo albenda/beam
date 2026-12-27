@@ -27,10 +27,11 @@ final class TransferTests: XCTestCase {
         sleep(1)
         shot("1-nearby")
         app.buttons["settings"].tap()
+        XCTAssert(app.buttons["done"].waitForExistence(timeout: 15), "Settings did not open")
         sleep(1)
         shot("2-settings")
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
-        sleep(1)
+        app.buttons["done"].tap()
+        XCTAssert(app.buttons["done"].waitForNonExistence(timeout: 15), "Settings did not close")
 
         say("send-me-a-photo")
         let accept = app.buttons["accept"]
@@ -60,7 +61,21 @@ final class TransferTests: XCTestCase {
         while Date() < end, !FileManager.default.fileExists(atPath: folder + "/link-arrived") { usleep(300_000) }
         XCTAssert(FileManager.default.fileExists(atPath: folder + "/link-arrived"), "the link did not arrive")
         app.buttons["recent"].tap()
+        XCTAssert(app.buttons["done"].waitForExistence(timeout: 15), "Recent did not open")
         sleep(1)
         shot("7-recent")
+        app.buttons["done"].tap()
+        XCTAssert(app.buttons["done"].waitForNonExistence(timeout: 15))
+
+        // A request must not get lost because Settings is open.
+        app.buttons["settings"].tap()
+        XCTAssert(app.buttons["done"].waitForExistence(timeout: 15))
+        say("send-over-settings")
+        XCTAssert(accept.waitForExistence(timeout: 30), "a request did not show over Settings")
+        sleep(1)
+        shot("9-over-settings")
+        app.buttons["decline"].tap()
+        XCTAssert(accept.waitForNonExistence(timeout: 15), "the request stayed after an answer")
+        XCTAssert(app.buttons["done"].exists, "Settings closed by itself")
     }
 }
