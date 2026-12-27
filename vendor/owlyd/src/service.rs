@@ -15,7 +15,7 @@ use zbus::fdo::{DBusProxy, NameOwnerChangedStream};
 use zbus::message::Header;
 use zbus::names::{BusName, OwnedUniqueName};
 use zbus::object_server::{InterfaceRef, SignalEmitter};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant as OwnedValue, Variant as Value};
 
 use crate::api::{self, ACQUIRE, LinkInfo, NAME, PATH};
 

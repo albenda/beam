@@ -22,7 +22,23 @@ struct HomeView: View {
         var id: String { rawValue }
     }
 
+    // In steps, because the compiler gives up on one long chain.
     var body: some View {
+        asking
+            .alert("Send a link", isPresented: $typingLink) {
+                TextField(text: $link) { Text(verbatim: "https://") }.keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Cancel", role: .cancel) { link = "" }
+                Button("Send", action: takeLink)
+            }
+            .alert(Text(verbatim: engine.notice ?? ""), isPresented: noticeShown) {
+                Button("OK") {}
+            }
+            .quickLookPreview($preview)
+            .sensoryFeedback(.success, trigger: engine.transfers.filter { $0.status == "completed" }.count) { $1 > $0 }
+            .sensoryFeedback(.impact, trigger: engine.incoming.count) { $1 > $0 }
+    }
+
+    private var screen: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 Color.canvas.ignoresSafeArea()
@@ -60,32 +76,29 @@ struct HomeView: View {
                 }
             }
         }
-        .sheet(item: $sheet) { which in
-            switch which {
-            case .settings: SettingsView()
-            case .recent: RecentView(open: { preview = $0 })
+    }
+
+    private var asking: some View {
+        screen
+            .sheet(item: $sheet) { which in
+                switch which {
+                case .settings: SettingsView()
+                case .recent: RecentView(open: { preview = $0 })
+                }
             }
-        }
-        .sheet(item: offer) { OfferView(offer: $0) }
-        .confirmationDialog(target.map { Text("Send to \($0.name)") } ?? Text(verbatim: ""), isPresented: $choosing, titleVisibility: .visible) {
-            Button("Photos") { pickingPhotos = true }
-            Button("Files") { pickingFiles = true }
-            Button("Link") { typingLink = true }
-        }
-        .photosPicker(isPresented: $pickingPhotos, selection: $photos, preferredItemEncoding: .current)
-        .onChange(of: photos) { _, items in Task { await take(items) } }
-        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { take($0) }
-        .alert("Send a link", isPresented: $typingLink) {
-            TextField(text: $link) { Text(verbatim: "https://") }.keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Cancel", role: .cancel) { link = "" }
-            Button("Send", action: takeLink)
-        }
-        .alert(Text(verbatim: engine.notice ?? ""), isPresented: Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })) {
-            Button("OK") {}
-        }
-        .quickLookPreview($preview)
-        .sensoryFeedback(.success, trigger: engine.transfers.filter { $0.status == "completed" }.count) { $1 > $0 }
-        .sensoryFeedback(.impact, trigger: engine.incoming.count) { $1 > $0 }
+            .sheet(item: offer) { OfferView(offer: $0) }
+            .confirmationDialog(target.map { Text("Send to \($0.name)") } ?? Text(verbatim: ""), isPresented: $choosing, titleVisibility: .visible) {
+                Button("Photos") { pickingPhotos = true }
+                Button("Files") { pickingFiles = true }
+                Button("Link") { typingLink = true }
+            }
+            .photosPicker(isPresented: $pickingPhotos, selection: $photos, preferredItemEncoding: .current)
+            .onChange(of: photos) { _, items in Task { await take(items) } }
+            .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { take($0) }
+    }
+
+    private var noticeShown: Binding<Bool> {
+        Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })
     }
 
     private var offer: Binding<Offer?> {

@@ -36,7 +36,7 @@ futures-util = { version = "0.3", default-features = false }
 owly-awdl = { path = "../vendor/owly-awdl" }
 owly-radio = { path = "../vendor/owly-radio" }
 owlyd = { path = "../vendor/owlyd" }
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "6.9", default-features = false, features = ["tokio", "proxy", "service"] }
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 owly-airdrop = { path = "../vendor/owly-airdrop", features = ["mdns"] }

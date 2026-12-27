@@ -268,7 +268,7 @@ final class Engine {
     }
 
     /// Copies of what is being sent. They go away the next time the app starts.
-    static var waiting: URL {
+    nonisolated static var waiting: URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Outbox", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
