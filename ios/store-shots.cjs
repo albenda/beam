@@ -7,14 +7,14 @@ const [, , from, to] = process.argv;
 const words = {
   en: {
     '1-nearby': ['Your computer,<br>right here', 'Windows, Mac and Linux'],
-    '6-asking': ['Pick it, tap,<br>sent', 'Photos, files, folders and links'],
+    '8-sent': ['Pick it, tap,<br>sent', 'Photos, files, folders and links'],
     '3-request': ['Same digits?<br>It’s really them', 'Encrypted from device to device'],
     '4-received': ['Works both<br>ways', 'From the computer to your pocket'],
     '2-settings': ['No account.<br>No cloud.', 'Files go straight across your own network'],
   },
   he: {
     '1-nearby': ['המחשב שלכם,<br>ממש כאן', 'Windows, Mac ו־Linux'],
-    '6-asking': ['בוחרים, מקישים,<br>נשלח', 'תמונות, קבצים, תיקיות וקישורים'],
+    '8-sent': ['בוחרים, מקישים,<br>נשלח', 'תמונות, קבצים, תיקיות וקישורים'],
     '3-request': ['אותן ספרות?<br>זה באמת הם', 'מוצפן ממכשיר למכשיר'],
     '4-received': ['עובד בשני<br>הכיוונים', 'מהמחשב ישר לכיס'],
     '2-settings': ['בלי חשבון.<br>בלי ענן.', 'הקבצים עוברים ישר ברשת שלכם'],

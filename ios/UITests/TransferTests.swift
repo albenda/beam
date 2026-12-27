@@ -67,6 +67,8 @@ final class TransferTests: XCTestCase {
         let folder = ProcessInfo.processInfo.environment["SHOTS"] ?? ""
         while Date() < end, !FileManager.default.fileExists(atPath: folder + "/link-arrived") { usleep(300_000) }
         XCTAssert(FileManager.default.fileExists(atPath: folder + "/link-arrived"), "the link did not arrive")
+        sleep(1)
+        shot("8-sent")
         app.buttons["recent"].tap()
         sleep(1)
         shot("7-recent")
