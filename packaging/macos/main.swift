@@ -366,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         menu.addItem(item(text("Open Beam", "פתיחת Beam"), #selector(showWindow), ""))
         menu.addItem(item(text("Send Files…", "שליחת קבצים…"), #selector(chooseFiles), ""))
         menu.addItem(.separator())
-        menu.addItem(withTitle: text("Quit Beam", "סגירת Beam"), action: #selector(NSApplication.terminate), keyEquivalent: "")
+        menu.addItem(withTitle: text("Quit Beam", "סגירת Beam"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         statusItem.menu = menu
     }
 
@@ -386,23 +386,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             bar.addItem(holder)
         }
         add("Beam") { menu in
-            menu.addItem(withTitle: text("About Beam", "על Beam"), action: #selector(NSApplication.orderFrontStandardAboutPanel), keyEquivalent: "")
+            menu.addItem(withTitle: text("About Beam", "על Beam"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
             menu.addItem(.separator())
-            menu.addItem(withTitle: text("Hide Beam", "הסתרת Beam"), action: #selector(NSApplication.hide), keyEquivalent: "h")
-            menu.addItem(withTitle: text("Quit Beam", "סגירת Beam"), action: #selector(NSApplication.terminate), keyEquivalent: "q")
+            menu.addItem(withTitle: text("Hide Beam", "הסתרת Beam"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+            menu.addItem(withTitle: text("Quit Beam", "סגירת Beam"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         }
         add(text("File", "קובץ")) { menu in
             menu.addItem(item(text("Send Files…", "שליחת קבצים…"), #selector(chooseFiles), "o"))
-            menu.addItem(withTitle: text("Close Window", "סגירת החלון"), action: #selector(NSWindow.performClose), keyEquivalent: "w")
+            menu.addItem(withTitle: text("Close Window", "סגירת החלון"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         }
         add(text("Edit", "עריכה")) { menu in
-            menu.addItem(withTitle: text("Cut", "גזירה"), action: #selector(NSText.cut), keyEquivalent: "x")
+            menu.addItem(withTitle: text("Cut", "גזירה"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
             menu.addItem(withTitle: text("Copy", "העתקה"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-            menu.addItem(withTitle: text("Paste", "הדבקה"), action: #selector(NSText.paste), keyEquivalent: "v")
-            menu.addItem(withTitle: text("Select All", "בחירת הכול"), action: #selector(NSText.selectAll), keyEquivalent: "a")
+            menu.addItem(withTitle: text("Paste", "הדבקה"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+            menu.addItem(withTitle: text("Select All", "בחירת הכול"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         }
         add(text("Window", "חלון")) { menu in
-            menu.addItem(withTitle: text("Minimize", "מזעור"), action: #selector(NSWindow.performMiniaturize), keyEquivalent: "m")
+            menu.addItem(withTitle: text("Minimize", "מזעור"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
             NSApp.windowsMenu = menu
         }
         NSApp.mainMenu = bar
