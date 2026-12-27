@@ -139,7 +139,7 @@ jobs:
         run: |
           packaging\windows\store\build-msix.ps1
           $Cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Beam Test" -CertStoreLocation Cert:\CurrentUser\My
-          Export-Certificate $Cert -FilePath dist\test.cer | Out-Null
+          Export-Certificate -Cert $Cert -FilePath dist\test.cer | Out-Null
           Import-Certificate dist\test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Import-Certificate dist\test.cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           Copy-Item dist\Beam-Windows-Store.msix dist\test.msix

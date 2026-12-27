@@ -87,6 +87,12 @@ installed on the iPhone or the Mac. This part comes from [Owly](https://github.c
 From another Linux installation, build it from a clone:
 `./scripts/install-airdrop-linux.sh`, and the same with `remove` to take it out.
 
+### From a Mac's AirDrop to a Windows or Linux computer, over your network (experimental)
+
+A Mac can be told to look for AirDrop on the ordinary network too. Paste the command from Beam's **Settings**
+once in Terminal on that Mac. We have not confirmed it with a real Mac yet, so please
+[tell us](https://github.com/albenda/beam/issues) if it works on yours. An iPhone has no such setting.
+
 ## If something does not work
 
 - **The computers don't see each other.** They must be on the same network. Guest networks and some

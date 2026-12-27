@@ -25,6 +25,10 @@ foreach ($Key in $Values.Keys) { $Manifest = $Manifest.Replace("@$Key@", [Securi
 [IO.File]::WriteAllText("$Stage\AppxManifest.xml", $Manifest)
 
 & "$Kit\makepri.exe" createconfig /cf "$Root\dist\priconfig.xml" /dq en-US /o | Out-Null
+# One package with all the picture sizes in it, not one more for every size.
+$Config = [xml](Get-Content "$Root\dist\priconfig.xml" -Raw)
+$Config.resources.RemoveChild($Config.resources.SelectSingleNode("packaging")) | Out-Null
+$Config.Save("$Root\dist\priconfig.xml")
 & "$Kit\makepri.exe" new /pr $Stage /cf "$Root\dist\priconfig.xml" /mn "$Stage\AppxManifest.xml" /of "$Stage\resources.pri" /o | Out-Null
 if ($LASTEXITCODE) { throw "makepri failed" }
 & "$Kit\makeappx.exe" pack /d $Stage /p "$Root\dist\Beam-Windows-Store.msix" /o
