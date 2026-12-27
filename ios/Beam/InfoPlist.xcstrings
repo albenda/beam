@@ -1,0 +1,38 @@
+{
+ "sourceLanguage": "en",
+ "strings": {
+  "NSLocalNetworkUsageDescription": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Beam finds your computers on this network and sends files straight to them."
+     }
+    },
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Beam מוצא את המחשבים שלך ברשת הזאת ושולח אליהם קבצים ישירות."
+     }
+    }
+   }
+  },
+  "NSPhotoLibraryAddUsageDescription": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Beam saves the photos and videos you receive."
+     }
+    },
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Beam שומר את התמונות והסרטונים שמתקבלים."
+     }
+    }
+   }
+  }
+ },
+ "version": "1.0"
+}

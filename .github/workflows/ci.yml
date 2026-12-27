@@ -35,6 +35,36 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo ./tests/airdrop-over-network.sh target/debug/beam-engine
 
+  iphone:
+    name: iPhone app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - run: xcodebuild -version && brew install xcodegen
+      - run: cargo build -p beam-engine
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          xcodegen
+          xcodebuild build-for-testing -project Beam.xcodeproj -scheme Beam -derivedDataPath build/derived \
+            -destination "generic/platform=iOS Simulator" ARCHS=arm64 -quiet
+      - name: Send both ways between the app and a computer
+        run: ios/test.sh en && ios/test.sh he
+      - name: Build for a real iPhone, unsigned
+        working-directory: ios
+        run: |
+          xcodebuild build -project Beam.xcodeproj -scheme Beam -configuration Release -derivedDataPath build/derived \
+            -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO -quiet
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-screens
+          path: ios/build/shots-*
+
   linux:
     name: Package (Linux)
     # The oldest supported Ubuntu, so that the program also runs on older systems.

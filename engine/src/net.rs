@@ -5,8 +5,27 @@ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 pub fn is_virtual(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     [
-        "docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "tun", "tap", "utun", "wg", "tailscale",
-        "zt", "awdl", "llw", "bridge", "vethernet", "hyper-v", "vmware", "virtualbox", "wsl", "ppp",
+        "docker",
+        "br-",
+        "veth",
+        "virbr",
+        "vmnet",
+        "vboxnet",
+        "tun",
+        "tap",
+        "utun",
+        "wg",
+        "tailscale",
+        "zt",
+        "awdl",
+        "llw",
+        "bridge",
+        "vethernet",
+        "hyper-v",
+        "vmware",
+        "virtualbox",
+        "wsl",
+        "ppp",
         "ipsec",
     ]
     .iter()
@@ -61,8 +80,11 @@ pub fn lan_ip() -> String {
 
 /// Networks that exist only inside this computer, or that lead elsewhere.
 pub fn virtual_interfaces() -> Vec<String> {
-    let mut names: Vec<String> =
-        if_addrs::get_if_addrs().unwrap_or_default().into_iter().map(|i| i.name).collect();
+    let mut names: Vec<String> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| i.name)
+        .collect();
     names.sort();
     names.dedup();
     names.retain(|n| is_virtual(n));

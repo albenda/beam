@@ -32,14 +32,7 @@ pub async fn make_jpeg_thumbnail(path: &Path) -> Option<Vec<u8>> {
         if is_video {
             // Try ffmpeg single-frame fast grab at 0.2s -> 256px JPEG on stdout
             let out = Command::new("ffmpeg")
-                .args([
-                    "-hide_banner",
-                    "-loglevel",
-                    "error",
-                    "-ss",
-                    "0.1",
-                    "-i",
-                ])
+                .args(["-hide_banner", "-loglevel", "error", "-ss", "0.1", "-i"])
                 .arg(&path_buf)
                 .args([
                     "-frames:v",
@@ -126,7 +119,10 @@ if ok:
 
 pub async fn make_data_uri(path: &Path) -> Option<String> {
     let bytes = make_jpeg_thumbnail(path).await?;
-    Some(format!("data:image/jpeg;base64,{}", base64_util::encode(&bytes)))
+    Some(format!(
+        "data:image/jpeg;base64,{}",
+        base64_util::encode(&bytes)
+    ))
 }
 
 #[allow(dead_code)]

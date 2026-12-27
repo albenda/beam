@@ -30,7 +30,9 @@ enum Command {
     Pause,
     /// Bonjour found a device, or lost it.
     Found(Service),
-    Lost { id: String },
+    Lost {
+        id: String,
+    },
     Send {
         peer_id: String,
         #[serde(default)]
@@ -38,9 +40,20 @@ enum Command {
         #[serde(default)]
         urls: Vec<String>,
     },
-    Answer { id: String, accept: bool, #[serde(default)] trust: bool },
-    Cancel { id: String },
-    Trust { key: String, name: String, trusted: bool },
+    Answer {
+        id: String,
+        accept: bool,
+        #[serde(default)]
+        trust: bool,
+    },
+    Cancel {
+        id: String,
+    },
+    Trust {
+        key: String,
+        name: String,
+        trusted: bool,
+    },
     Settings {
         name: Option<String>,
         mode: Option<DiscoverMode>,
@@ -79,7 +92,11 @@ fn start(setup: Start, listener: Listener, context: Context) -> Result<(), Strin
     state::set_up(Setup {
         config_dir: setup.config_dir,
         download_dir: setup.download_dir,
-        kind: if setup.kind == "ipad" { "ipad" } else { "iphone" },
+        kind: if setup.kind == "ipad" {
+            "ipad"
+        } else {
+            "iphone"
+        },
     });
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -108,7 +125,11 @@ fn start(setup: Start, listener: Listener, context: Context) -> Result<(), Strin
             }
         }
     });
-    let _ = ENGINE.set(Engine { runtime, state, network: Mutex::new(None) });
+    let _ = ENGINE.set(Engine {
+        runtime,
+        state,
+        network: Mutex::new(None),
+    });
     Ok(())
 }
 
@@ -126,7 +147,11 @@ fn run(engine: &Engine, command: Command) -> Result<(), String> {
             }
         }
         Command::Pause => {
-            let stop = engine.network.lock().unwrap_or_else(|e| e.into_inner()).take();
+            let stop = engine
+                .network
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
             if let Some(stop) = stop {
                 let _ = stop.send(true);
                 // The goodbye needs a moment to leave before the device list is emptied.
@@ -138,18 +163,40 @@ fn run(engine: &Engine, command: Command) -> Result<(), String> {
         }
         Command::Found(service) => lan_engine::found(state, service),
         Command::Lost { id } => lan_engine::lost(state, &id),
-        Command::Send { peer_id, paths, urls } => {
-            let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
-            engine.runtime.block_on(lan_engine::send(state.clone(), peer, paths, urls))?;
+        Command::Send {
+            peer_id,
+            paths,
+            urls,
+        } => {
+            let peer = state
+                .lock()
+                .peers
+                .get(&peer_id)
+                .cloned()
+                .ok_or("peer_gone")?;
+            engine
+                .runtime
+                .block_on(lan_engine::send(state.clone(), peer, paths, urls))?;
         }
         Command::Answer { id, accept, trust } => {
-            state.answer(&id, accept, trust).then_some(()).ok_or("prompt_gone")?;
+            state
+                .answer(&id, accept, trust)
+                .then_some(())
+                .ok_or("prompt_gone")?;
         }
         Command::Cancel { id } => state.cancel(&id).then_some(()).ok_or("transfer_gone")?,
         Command::Trust { key, name, trusted } => {
-            state.trust_device(&key, &name, trusted).then_some(()).ok_or("cannot_trust")?;
+            state
+                .trust_device(&key, &name, trusted)
+                .then_some(())
+                .ok_or("cannot_trust")?;
         }
-        Command::Settings { name, mode, auto_accept, language } => {
+        Command::Settings {
+            name,
+            mode,
+            auto_accept,
+            language,
+        } => {
             state.change_settings(name.as_deref(), mode, auto_accept, None, language);
         }
         Command::ClearHistory => state.clear_history(),
@@ -185,13 +232,19 @@ pub unsafe extern "C" fn beam_start(
 /// See `include/beam.h`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn beam_call(command: *const c_char) -> *mut c_char {
-    let done = unsafe { read(command) }
-        .and_then(|c| ENGINE.get().ok_or_else(|| "not_started".into()).and_then(|e| run(e, c)));
+    let done = unsafe { read(command) }.and_then(|c| {
+        ENGINE
+            .get()
+            .ok_or_else(|| "not_started".into())
+            .and_then(|e| run(e, c))
+    });
     let answer = match done {
         Ok(()) => serde_json::json!({ "ok": true }),
         Err(e) => serde_json::json!({ "ok": false, "error": e }),
     };
-    CString::new(answer.to_string()).unwrap_or_default().into_raw()
+    CString::new(answer.to_string())
+        .unwrap_or_default()
+        .into_raw()
 }
 
 /// # Safety

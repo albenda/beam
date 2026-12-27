@@ -1,0 +1,802 @@
+{
+ "sourceLanguage": "en",
+ "strings": {
+  "That device is no longer in range": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "המכשיר כבר לא בטווח"
+     }
+    }
+   }
+  },
+  "This request was already answered or has expired": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "הבקשה כבר נענתה או שפג הזמן"
+     }
+    }
+   }
+  },
+  "Only web links can be sent": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אפשר לשלוח רק קישורים לאתרים"
+     }
+    }
+   }
+  },
+  "Nothing to send": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אין מה לשלוח"
+     }
+    }
+   }
+  },
+  "Too many files in one go": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "יותר מדי קבצים בבת אחת"
+     }
+    }
+   }
+  },
+  "The sender gave up": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "השולח ביטל"
+     }
+    }
+   }
+  },
+  "The connection stopped responding": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "החיבור הפסיק להגיב"
+     }
+    }
+   }
+  },
+  "Could not reach that device. Check its firewall": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אי אפשר להגיע למכשיר. כדאי לבדוק את חומת האש שלו"
+     }
+    }
+   }
+  },
+  "The connection was cut": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "החיבור נותק"
+     }
+    }
+   }
+  },
+  "There is no room left": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "לא נשאר מקום"
+     }
+    }
+   }
+  },
+  "Another device answered in its place. Nothing was sent": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "מכשיר אחר ענה במקומו. שום דבר לא נשלח"
+     }
+    }
+   }
+  },
+  "The file changed while it was being sent": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "הקובץ השתנה בזמן השליחה"
+     }
+    }
+   }
+  },
+  "That transfer already ended": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "ההעברה כבר הסתיימה"
+     }
+    }
+   }
+  },
+  "It did not work. Try again": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "זה לא הצליח. כדאי לנסות שוב"
+     }
+    }
+   }
+  },
+  "Beam could not start. Try opening it again.": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Beam לא הצליח להיפתח. כדאי לפתוח אותו שוב."
+     }
+    }
+   }
+  },
+  "Incoming…": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "בקשה נכנסת…"
+     }
+    }
+   }
+  },
+  "Waiting…": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "ממתין לאישור…"
+     }
+    }
+   }
+  },
+  "Received": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "התקבל"
+     }
+    }
+   }
+  },
+  "Sent": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "נשלח"
+     }
+    }
+   }
+  },
+  "Declined": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "נדחה"
+     }
+    }
+   }
+  },
+  "Cancelled": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "בוטל"
+     }
+    }
+   }
+  },
+  "Failed": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "נכשל"
+     }
+    }
+   }
+  },
+  "Stop trusting": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "הסרה מהמוכרים"
+     }
+    }
+   }
+  },
+  "Trust: accept files without asking": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "סימון כמוכר: לקבל בלי לשאול"
+     }
+    }
+   }
+  },
+  "Cancel": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "ביטול"
+     }
+    }
+   }
+  },
+  "Open": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "פתיחה"
+     }
+    }
+   }
+  },
+  "Same code on the other screen?": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אותו קוד במסך השני?"
+     }
+    }
+   }
+  },
+  "From %@": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "מאת %@"
+     }
+    }
+   }
+  },
+  "To %@": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אל %@"
+     }
+    }
+   }
+  },
+  "Receiving from %@": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "מקבל מ־%@"
+     }
+    }
+   }
+  },
+  "Sending to %@": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "שולח אל %@"
+     }
+    }
+   }
+  },
+  "Recent": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אחרונים"
+     }
+    }
+   }
+  },
+  "Settings": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "הגדרות"
+     }
+    }
+   }
+  },
+  "Send to %@": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "שליחה אל %@"
+     }
+    }
+   }
+  },
+  "Photos": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "תמונות"
+     }
+    }
+   }
+  },
+  "Files": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "קבצים"
+     }
+    }
+   }
+  },
+  "Link": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "קישור"
+     }
+    }
+   }
+  },
+  "Send a link": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "שליחת קישור"
+     }
+    }
+   }
+  },
+  "Send": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "שליחה"
+     }
+    }
+   }
+  },
+  "OK": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אישור"
+     }
+    }
+   }
+  },
+  "Preparing…": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "מכין…"
+     }
+    }
+   }
+  },
+  "Beam can't see your network": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Beam לא רואה את הרשת"
+     }
+    }
+   }
+  },
+  "Allow Local Network for Beam in the phone's settings.": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "צריך לאשר ל־Beam רשת מקומית בהגדרות הטלפון."
+     }
+    }
+   }
+  },
+  "Open Settings": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "פתיחת ההגדרות"
+     }
+    }
+   }
+  },
+  "Looking for devices": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "מחפש מכשירים"
+     }
+    }
+   }
+  },
+  "Open Beam on a computer on the same Wi-Fi and it shows up here.": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "פותחים Beam במחשב באותה רשת Wi-Fi, והוא מופיע כאן."
+     }
+    }
+   }
+  },
+  "Look again": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "חיפוש חוזר"
+     }
+    }
+   }
+  },
+  "Visible to": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "גלוי ל־"
+     }
+    }
+   }
+  },
+  "Everyone": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "כולם"
+     }
+    }
+   }
+  },
+  "Trusted only": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "מוכרים בלבד"
+     }
+    }
+   }
+  },
+  "No one": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אף אחד"
+     }
+    }
+   }
+  },
+  "Not visible": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "לא גלוי"
+     }
+    }
+   }
+  },
+  "Visible to trusted only": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "גלוי למוכרים בלבד"
+     }
+    }
+   }
+  },
+  "Visible to everyone": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "גלוי לכולם"
+     }
+    }
+   }
+  },
+  "Some items could not be read": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "חלק מהפריטים לא נקראו"
+     }
+    }
+   }
+  },
+  "Does the other screen show the same code?": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "גם במסך השני מופיע הקוד הזה?"
+     }
+    }
+   }
+  },
+  "The codes match. Accept from now on without asking": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "הקודים זהים. מעכשיו לקבל בלי לשאול"
+     }
+    }
+   }
+  },
+  "Decline": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "דחייה"
+     }
+    }
+   }
+  },
+  "Accept": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "אישור"
+     }
+    }
+   }
+  },
+  "Nothing here yet": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "עדיין אין כאן כלום"
+     }
+    }
+   }
+  },
+  "What you send and receive shows up here.": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "מה ששולחים ומקבלים מופיע כאן."
+     }
+    }
+   }
+  },
+  "Clear": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "ניקוי"
+     }
+    }
+   }
+  },
+  "Done": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "סיום"
+     }
+    }
+   }
+  },
+  "Name": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "שם"
+     }
+    }
+   }
+  },
+  "Other devices see this name.": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "השם שמכשירים אחרים רואים."
+     }
+    }
+   }
+  },
+  "Files that arrive": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "קבצים שמגיעים"
+     }
+    }
+   }
+  },
+  "Always ask": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "לשאול תמיד"
+     }
+    }
+   }
+  },
+  "Trusted devices don't ask": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "מוכרים שולחים בלי לשאול"
+     }
+    }
+   }
+  },
+  "Accept all": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "לקבל הכול"
+     }
+    }
+   }
+  },
+  "Save photos and videos to Photos": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "לשמור תמונות וסרטונים בתמונות"
+     }
+    }
+   }
+  },
+  "Other files are in the Files app, under On My iPhone, Beam.": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "קבצים אחרים נמצאים באפליקציית קבצים, באייפון שלי, בתיקייה Beam."
+     }
+    }
+   }
+  },
+  "Language": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "שפה"
+     }
+    }
+   }
+  },
+  "Beam for computers": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Beam למחשב"
+     }
+    }
+   }
+  },
+  "Beam sends straight from device to device over your own network, encrypted, with no account and no cloud. Receiving works while Beam is open.": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Beam שולח ישר ממכשיר למכשיר ברשת שלך, מוצפן, בלי חשבון ובלי ענן. אפשר לקבל קבצים כש־Beam פתוח."
+     }
+    }
+   }
+  },
+  "%@ wants to share %@": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "בקשה מ־%1$@ לשתף %2$@"
+     }
+    }
+   }
+  },
+  "%lld items ready. Tap a device": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld item ready. Tap a device"
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld items ready. Tap a device"
+        }
+       }
+      }
+     }
+    },
+    "he": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "פריט אחד מוכן. בוחרים מכשיר"
+        }
+       },
+       "two": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "שני פריטים מוכנים. בוחרים מכשיר"
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld פריטים מוכנים. בוחרים מכשיר"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "version": "1.0"
+}

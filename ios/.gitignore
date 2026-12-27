@@ -1,0 +1,4 @@
+build/
+Beam.xcodeproj/
+*/Info.plist
+*/*.entitlements

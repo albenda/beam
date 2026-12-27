@@ -99,14 +99,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .position(|a| a == "--ui-port")
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse().ok())
-        .or_else(|| std::env::var("BEAM_UI_PORT").ok().and_then(|s| s.parse().ok()))
+        .or_else(|| {
+            std::env::var("BEAM_UI_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+        })
         .unwrap_or(47821);
     let desired_turbo_port: u16 = args
         .iter()
         .position(|a| a == "--turbo-port")
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse().ok())
-        .or_else(|| std::env::var("BEAM_TURBO_PORT").ok().and_then(|s| s.parse().ok()))
+        .or_else(|| {
+            std::env::var("BEAM_TURBO_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+        })
         .unwrap_or(28005);
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
@@ -154,7 +162,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // The full address holds the secret, so it stays out of logs, except in the demo.
-    let shown = if demo_lang.is_some() { ui_url.clone() } else { format!("http://127.0.0.1:{ui_port}") };
+    let shown = if demo_lang.is_some() {
+        ui_url.clone()
+    } else {
+        format!("http://127.0.0.1:{ui_port}")
+    };
     println!("BEAM_READY {shown} turbo={turbo_port}");
 
     if open_window {

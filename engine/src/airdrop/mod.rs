@@ -57,9 +57,11 @@ impl Interface {
         // Needs the crate's `link-local` feature, or it leaves these addresses out.
         let list = if_addrs::get_if_addrs().unwrap_or_default();
         let own = |i: if_addrs::Interface| match i.addr.ip() {
-            IpAddr::V6(addr) if addr.segments()[0] & 0xffc0 == 0xfe80 => {
-                Some(Interface { index: i.index?, name: i.name, addr })
-            }
+            IpAddr::V6(addr) if addr.segments()[0] & 0xffc0 == 0xfe80 => Some(Interface {
+                index: i.index?,
+                name: i.name,
+                addr,
+            }),
             _ => None,
         };
         list.into_iter().filter_map(own).collect()
@@ -104,7 +106,10 @@ impl AirDropHandle {
         }
         #[cfg(target_os = "linux")]
         {
-            let radio = radio::Radio { state, index: handle.radio_index.clone() };
+            let radio = radio::Radio {
+                state,
+                index: handle.radio_index.clone(),
+            };
             tokio::spawn(async move { radio.keep_on(shutdown).await });
         }
         #[cfg(target_os = "macos")]
@@ -171,14 +176,13 @@ impl AirDropHandle {
         } else {
             None
         };
-        let thumb_uri = icon_bytes
-            .as_deref()
-            .and_then(thumb::bytes_to_data_uri);
+        let thumb_uri = icon_bytes.as_deref().and_then(thumb::bytes_to_data_uri);
 
         let transfer_id = format!("tx-{}", random_hex(6));
         {
             let mut s = self.state.lock();
-            s.transfers.retain(|t| t.peer_id.as_deref() != Some(&peer.id) || t.status == "transferring");
+            s.transfers
+                .retain(|t| t.peer_id.as_deref() != Some(&peer.id) || t.status == "transferring");
             s.transfers.insert(
                 0,
                 TransferView {
@@ -259,7 +263,8 @@ impl AirDropHandle {
                             st_prog.update_transfer_progress(&tid_prog, 0, None, None);
                         }
                         SendEvent::Progress(p) => {
-                            if last_emit.elapsed() >= Duration::from_millis(75) || p.sent == p.total {
+                            if last_emit.elapsed() >= Duration::from_millis(75) || p.sent == p.total
+                            {
                                 last_emit = Instant::now();
                                 st_prog.update_transfer_progress(
                                     &tid_prog,
@@ -388,7 +393,12 @@ async fn run_receiver_manager(
                 flags: ANNOUNCE_FLAGS,
             })
             .await
-            .inspect_err(|e| tracing::warn!("Apple devices on {} can't find this computer: {e}", iface.name))
+            .inspect_err(|e| {
+                tracing::warn!(
+                    "Apple devices on {} can't find this computer: {e}",
+                    iface.name
+                )
+            })
             .ok();
         tracing::info!("AirDrop is open on {} ({addr})", iface.name);
 
@@ -425,7 +435,10 @@ async fn handle_receiver_event(
 ) {
     match event {
         ReceiverEvent::Discovered { peer, request } => {
-            if let Some(name) = request.sender_computer_name.filter(|n| !n.trim().is_empty()) {
+            if let Some(name) = request
+                .sender_computer_name
+                .filter(|n| !n.trim().is_empty())
+            {
                 let model_raw = request.sender_model_name.unwrap_or_default();
                 upsert_airdrop_peer(
                     state,
@@ -528,7 +541,7 @@ async fn handle_receiver_event(
                         saved_paths: Vec::new(),
                         urls: urls.clone(),
                         error: None,
-                    code: None,
+                        code: None,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -630,7 +643,12 @@ async fn handle_receiver_event(
             current_file,
         } => {
             if let Some(tid) = transfer_map.get(&id) {
-                state.update_transfer_progress(tid, received_bytes, total_bytes, Some(&current_file));
+                state.update_transfer_progress(
+                    tid,
+                    received_bytes,
+                    total_bytes,
+                    Some(&current_file),
+                );
             }
         }
         ReceiverEvent::Urls { id, urls } => {
@@ -660,12 +678,7 @@ async fn handle_receiver_event(
     }
 }
 
-async fn finish_received(
-    state: &SharedState,
-    tid: &str,
-    paths: Vec<PathBuf>,
-    urls: Vec<String>,
-) {
+async fn finish_received(state: &SharedState, tid: &str, paths: Vec<PathBuf>, urls: Vec<String>) {
     let generated_thumb = if let Some(first) = paths.first() {
         thumb::make_data_uri(first).await
     } else {
@@ -770,7 +783,6 @@ fn upsert_airdrop_peer(
         state.broadcast_state();
     }
 }
-
 
 /// Watches one interface for Apple devices that are open to AirDrop. With `again`, asks each
 /// one time after time whether it still is.

@@ -16,7 +16,13 @@ pub fn safe_name(raw: &str) -> String {
     let mut name: String = last
         .chars()
         .filter(|c| !c.is_control() && !is_direction_override(*c))
-        .map(|c| if matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') { '_' } else { c })
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     // Windows drops trailing dots and spaces, which would change what the name refers to.
     name = name.trim().trim_end_matches(['.', ' ']).to_string();
@@ -48,7 +54,12 @@ fn is_direction_override(c: char) -> bool {
 }
 
 fn is_reserved_on_windows(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || ((stem.starts_with("COM") || stem.starts_with("LPT"))
             && stem.len() == 4
@@ -99,7 +110,11 @@ impl PartFile {
         for attempt in 1..10_000 {
             let dest = dir.join(numbered(&name, attempt));
             // `create_new` claims the name in one step, and never follows a link.
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&dest)
+            {
                 Ok(_) => {
                     let part = dir.join(format!(".beam-{}.part", random_hex(8)));
                     let file = tokio::fs::OpenOptions::new()
@@ -114,7 +129,12 @@ impl PartFile {
                             return Err(e);
                         }
                     };
-                    return Ok(Self { file: Some(file), part, dest, finished: false });
+                    return Ok(Self {
+                        file: Some(file),
+                        part,
+                        dest,
+                        finished: false,
+                    });
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(e),
@@ -170,7 +190,11 @@ fn mark_from_network(path: &Path) {
     #[cfg(target_os = "macos")]
     {
         let secs = crate::state::now_ms() / 1000;
-        let _ = xattr::set(path, "com.apple.quarantine", format!("0081;{secs:08x};Beam;").as_bytes());
+        let _ = xattr::set(
+            path,
+            "com.apple.quarantine",
+            format!("0081;{secs:08x};Beam;").as_bytes(),
+        );
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     let _ = path;
@@ -184,12 +208,60 @@ pub fn runs_code(path: &Path) -> bool {
         .unwrap_or_default();
     matches!(
         ext.as_str(),
-        "exe" | "com" | "bat" | "cmd" | "scr" | "pif" | "msi" | "msix" | "appx" | "msc" | "cpl"
-            | "ps1" | "psm1" | "vbs" | "vbe" | "js" | "jse" | "wsf" | "wsh" | "hta" | "reg"
-            | "lnk" | "url" | "application" | "appref-ms" | "jar" | "chm" | "dll" | "sys"
-            | "iso" | "img" | "vhd" | "vhdx" | "desktop" | "sh" | "bash" | "run" | "appimage"
-            | "deb" | "rpm" | "app" | "command" | "tool" | "terminal" | "workflow" | "scpt"
-            | "applescript" | "pkg" | "mpkg" | "dmg" | "webloc" | "inetloc" | "fileloc" | "py"
+        "exe"
+            | "com"
+            | "bat"
+            | "cmd"
+            | "scr"
+            | "pif"
+            | "msi"
+            | "msix"
+            | "appx"
+            | "msc"
+            | "cpl"
+            | "ps1"
+            | "psm1"
+            | "vbs"
+            | "vbe"
+            | "js"
+            | "jse"
+            | "wsf"
+            | "wsh"
+            | "hta"
+            | "reg"
+            | "lnk"
+            | "url"
+            | "application"
+            | "appref-ms"
+            | "jar"
+            | "chm"
+            | "dll"
+            | "sys"
+            | "iso"
+            | "img"
+            | "vhd"
+            | "vhdx"
+            | "desktop"
+            | "sh"
+            | "bash"
+            | "run"
+            | "appimage"
+            | "deb"
+            | "rpm"
+            | "app"
+            | "command"
+            | "tool"
+            | "terminal"
+            | "workflow"
+            | "scpt"
+            | "applescript"
+            | "pkg"
+            | "mpkg"
+            | "dmg"
+            | "webloc"
+            | "inetloc"
+            | "fileloc"
+            | "py"
     )
 }
 
@@ -218,7 +290,11 @@ pub fn collect(paths: &[PathBuf]) -> io::Result<Vec<Outgoing>> {
                 walk(&e.path(), child, out)?;
             }
         } else if meta.is_file() {
-            out.push(Outgoing { path: path.to_path_buf(), name, size: meta.len() });
+            out.push(Outgoing {
+                path: path.to_path_buf(),
+                name,
+                size: meta.len(),
+            });
         }
         Ok(())
     }
@@ -261,7 +337,11 @@ mod tests {
             assert_eq!(safe_name(raw), want, "{raw:?}");
         }
         let long = safe_name(&format!("{}.mov", "ש".repeat(300)));
-        assert!(long.len() <= MAX_NAME_BYTES && long.ends_with(".mov"), "{}", long.len());
+        assert!(
+            long.len() <= MAX_NAME_BYTES && long.ends_with(".mov"),
+            "{}",
+            long.len()
+        );
     }
 
     #[tokio::test]
@@ -306,8 +386,15 @@ mod tests {
         std::fs::write(top.join("day 1/a.jpg"), b"12").unwrap();
         std::fs::write(top.join("b.txt"), b"1").unwrap();
         std::os::unix::fs::symlink("/etc/passwd", top.join("leak")).unwrap();
-        let names: Vec<_> = collect(&[top]).unwrap().into_iter().map(|f| (f.name, f.size)).collect();
-        assert_eq!(names, [("Trip/b.txt".into(), 1), ("Trip/day 1/a.jpg".into(), 2)]);
+        let names: Vec<_> = collect(&[top])
+            .unwrap()
+            .into_iter()
+            .map(|f| (f.name, f.size))
+            .collect();
+        assert_eq!(
+            names,
+            [("Trip/b.txt".into(), 1), ("Trip/day 1/a.jpg".into(), 2)]
+        );
     }
 
     #[test]

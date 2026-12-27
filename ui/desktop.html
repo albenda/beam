@@ -506,14 +506,14 @@
       closeBtn: 'Close',
       qrTitle: 'Send and receive with any phone',
       qrSub: 'Point an iPhone or Android camera at the code. The phone must be on the same Wi-Fi. No app, no account.',
-      stagedHeader: 'Files shared from this computer to phone:',
-      addFilesBtn: '+ Add Files',
-      noStaged: 'No files queued — click "+ Add Files" or drag files here',
+      stagedHeader: 'For the phone to download',
+      addFilesBtn: 'Add files',
+      noStaged: 'No files yet. You can also drop them on this window.',
       stagedAddedToast: 'Ready to download on the phone',
       urlTitle: 'Send a link',
       urlSub: 'The other device shows it with an Open button',
       urlNoPeers: 'No device in range yet.',
-      sendLinkBtn: 'Send Link',
+      sendLinkBtn: 'Send',
       renameTitle: 'Name of this computer',
       renameSub: 'Other devices see this name',
       saveBtn: 'Save',
@@ -1283,7 +1283,7 @@
             </div>
             <div class="offer-sub">${esc(t.qrSub)}</div>
             <div class="qr-frame">${qrSvg}</div>
-            <div class="note qr-url-label tabular" style="text-align:center;user-select:text" dir="ltr">${esc(snap.me.turbo_url)}</div>
+            <div class="note qr-url-label tabular" style="text-align:center;user-select:text;overflow-wrap:anywhere" dir="ltr">${esc(snap.me.turbo_url)}</div>
             <div class="note">${esc(snap.me.mode === 'Off' ? t.qrOff : t.qrNote)}
               <a href="#" id="btnNewCode" style="color:var(--accent)">${esc(t.newCode)}</a></div>
             <div style="display:flex;flex-direction:column;gap:8px">

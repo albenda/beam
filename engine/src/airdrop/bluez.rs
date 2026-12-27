@@ -25,12 +25,10 @@ impl BluezAdvertiser {
 
     pub async fn advertise(&self, advert: Advert) -> io::Result<Registration> {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = ObjectPath::try_from(format!(
-            "/io/beam/AirDrop/advert{}_{n}",
-            std::process::id()
-        ))
-        .map_err(io::Error::other)?
-        .into();
+        let path =
+            ObjectPath::try_from(format!("/io/beam/AirDrop/advert{}_{n}", std::process::id()))
+                .map_err(io::Error::other)?
+                .into();
         let advertisement = Advertisement {
             data: advert.manufacturer_data(),
         };
@@ -183,7 +181,11 @@ impl Link {
                 &(&self.path,),
             )
             .await;
-        let _ = self.conn.object_server().remove::<Advertisement, _>(&self.path).await;
+        let _ = self
+            .conn
+            .object_server()
+            .remove::<Advertisement, _>(&self.path)
+            .await;
         if self.powered_on {
             let _ = self.set_powered(false).await;
         }

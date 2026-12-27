@@ -22,8 +22,8 @@ use crate::files::{self, PartFile};
 use crate::identity;
 use crate::lan_engine;
 use crate::state::{
-    AutoAcceptMode, DiscoverMode, HistoryEntry, SharedState, StagedFile, TransferView, now_ms,
-    classify_device, clean_label, random_hex, spool_dir,
+    AutoAcceptMode, DiscoverMode, HistoryEntry, SharedState, StagedFile, TransferView,
+    classify_device, clean_label, now_ms, random_hex, spool_dir,
 };
 use crate::thumb;
 
@@ -190,7 +190,9 @@ fn same_secret(a: &str, b: &str) -> bool {
 }
 
 async fn read_http_head(stream: &mut TcpStream) -> io::Result<ParsedHead> {
-    tokio::time::timeout(HEAD_TIME, read_http_head_inner(stream)).await.map_err(|_| stalled())?
+    tokio::time::timeout(HEAD_TIME, read_http_head_inner(stream))
+        .await
+        .map_err(|_| stalled())?
 }
 
 async fn read_http_head_inner(stream: &mut TcpStream) -> io::Result<ParsedHead> {
@@ -201,7 +203,10 @@ async fn read_http_head_inner(stream: &mut TcpStream) -> io::Result<ParsedHead> 
             break pos;
         }
         if buf.len() > 64 * 1024 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "header too large"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "header too large",
+            ));
         }
         let n = stream.read(&mut chunk).await?;
         if n == 0 {
@@ -287,7 +292,9 @@ async fn read_small_body(stream: &mut TcpStream, head: &ParsedHead) -> io::Resul
     let mut body = head.leftover.clone();
     while body.len() < len {
         let mut tmp = vec![0u8; (len - body.len()).min(16384)];
-        let n = tokio::time::timeout(HEAD_TIME, stream.read(&mut tmp)).await.map_err(|_| stalled())??;
+        let n = tokio::time::timeout(HEAD_TIME, stream.read(&mut tmp))
+            .await
+            .map_err(|_| stalled())??;
         if n == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
@@ -331,7 +338,8 @@ async fn save_body(
 /// number, may run: a name from the network can never become code.
 async fn send_page(stream: &mut TcpStream, html: &[u8], extra: &str) -> io::Result<()> {
     let nonce = random_hex(16);
-    let html = String::from_utf8_lossy(html).replace("<script", &format!("<script nonce=\"{nonce}\""));
+    let html =
+        String::from_utf8_lossy(html).replace("<script", &format!("<script nonce=\"{nonce}\""));
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
          Content-Security-Policy: default-src 'none'; script-src 'nonce-{nonce}'; \
@@ -357,7 +365,8 @@ fn from_our_window(head: &ParsedHead, port: u16, token: &str) -> bool {
     if !origin.is_empty() && !ours.iter().any(|h| origin == format!("http://{h}")) {
         return false;
     }
-    head.cookie(&cookie_name(port)).is_some_and(|c| same_secret(c, token))
+    head.cookie(&cookie_name(port))
+        .is_some_and(|c| same_secret(c, token))
 }
 
 /// Cookies ignore the port, so two copies of Beam would overwrite each other's.
@@ -380,13 +389,22 @@ async fn send_response(
     stream.flush().await
 }
 
-async fn send_json(stream: &mut TcpStream, status: &str, val: &serde_json::Value) -> io::Result<()> {
+async fn send_json(
+    stream: &mut TcpStream,
+    status: &str,
+    val: &serde_json::Value,
+) -> io::Result<()> {
     let bytes = serde_json::to_vec(val).unwrap_or_else(|_| b"{}".to_vec());
     send_response(stream, status, "application/json; charset=utf-8", &bytes).await
 }
 
 async fn send_error(stream: &mut TcpStream, status: &str, code: &str) -> io::Result<()> {
-    send_json(stream, status, &serde_json::json!({ "ok": false, "error": code })).await
+    send_json(
+        stream,
+        status,
+        &serde_json::json!({ "ok": false, "error": code }),
+    )
+    .await
 }
 
 async fn serve_desktop_conn(
@@ -403,9 +421,18 @@ async fn serve_desktop_conn(
 
     // The app opens "/?key=SECRET" once. The key moves into a cookie that no other site can
     // send or read, and out of the address.
-    if head.method == "GET" && head.path == "/" && let Some(key) = head.query.get("key") {
+    if head.method == "GET"
+        && head.path == "/"
+        && let Some(key) = head.query.get("key")
+    {
         if !same_secret(key, &token) {
-            return send_response(&mut stream, "403 Forbidden", "text/plain", b"Open Beam from its icon.").await;
+            return send_response(
+                &mut stream,
+                "403 Forbidden",
+                "text/plain",
+                b"Open Beam from its icon.",
+            )
+            .await;
         }
         let answer = format!(
             "HTTP/1.1 303 See Other\r\nLocation: /\r\nSet-Cookie: {}={token}; Path=/; HttpOnly; SameSite=Strict\r\n\
@@ -416,7 +443,13 @@ async fn serve_desktop_conn(
         return stream.flush().await;
     }
     if !from_our_window(&head, port, &token) {
-        return send_response(&mut stream, "403 Forbidden", "text/plain", b"Open Beam from its icon.").await;
+        return send_response(
+            &mut stream,
+            "403 Forbidden",
+            "text/plain",
+            b"Open Beam from its icon.",
+        )
+        .await;
     }
 
     match (head.method.as_str(), head.path.as_str()) {
@@ -436,7 +469,13 @@ async fn serve_desktop_conn(
             let js = tokio::fs::read(assets_dir.join("qrcode.min.js"))
                 .await
                 .unwrap_or_else(|_| embedded_assets::QRCODE_JS.to_vec());
-            send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js).await
+            send_response(
+                &mut stream,
+                "200 OK",
+                "application/javascript; charset=utf-8",
+                &js,
+            )
+            .await
         }
         ("GET", p) if p.starts_with("/assets/devices/") => {
             let fname = Path::new(&p["/assets/devices/".len()..])
@@ -530,7 +569,12 @@ async fn serve_desktop_conn(
             match save_body(&mut stream, &head, total, &dir, &name, |_| {}).await {
                 Ok(path) => {
                     let path = path.display().to_string();
-                    send_json(&mut stream, "200 OK", &serde_json::json!({ "ok": true, "path": path })).await
+                    send_json(
+                        &mut stream,
+                        "200 OK",
+                        &serde_json::json!({ "ok": true, "path": path }),
+                    )
+                    .await
                 }
                 Err(e) => {
                     let _ = tokio::fs::remove_dir_all(&dir).await;
@@ -596,7 +640,12 @@ async fn handle_action(
             paths,
             urls,
         } => {
-            let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
+            let peer = state
+                .lock()
+                .peers
+                .get(&peer_id)
+                .cloned()
+                .ok_or("peer_gone")?;
             let path_bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
             if peer.transport == "airdrop" {
                 airdrop.send_to_peer(peer, path_bufs, urls).await?;
@@ -671,7 +720,11 @@ async fn handle_action(
             Ok("ok".into())
         }
         UiAction::CancelTransfer { id } => {
-            if state.cancel(&id) { Ok("ok".into()) } else { Err("transfer_gone".into()) }
+            if state.cancel(&id) {
+                Ok("ok".into())
+            } else {
+                Err("transfer_gone".into())
+            }
         }
         UiAction::RenewTurbo => {
             state.renew_turbo();
@@ -751,7 +804,12 @@ fn reveal_in_file_manager(path: &Path) {
             && let Ok(uri) = url::Url::from_file_path(&abs)
         {
             let shown = std::process::Command::new("gdbus")
-                .args(["call", "--session", "--dest", "org.freedesktop.FileManager1"])
+                .args([
+                    "call",
+                    "--session",
+                    "--dest",
+                    "org.freedesktop.FileManager1",
+                ])
                 .args(["--object-path", "/org/freedesktop/FileManager1"])
                 .args(["--method", "org.freedesktop.FileManager1.ShowItems"])
                 .arg(format!("[\"{}\"]", uri.as_str().replace('\'', "%27")))
@@ -836,21 +894,33 @@ async fn serve_turbo_conn(
         ("GET", s) if s.starts_with("/download/") => {
             let fid = &s["/download/".len()..];
             let found = {
-                state.lock()
+                state
+                    .lock()
                     .staged
                     .iter()
                     .find(|f| f.id == fid)
                     .map(|f| (f.name.clone(), f.size, f.path.clone()))
             };
             let Some((name, size, path)) = found else {
-                return send_response(&mut stream, "404 Not Found", "text/plain", b"File not found")
-                    .await;
+                return send_response(
+                    &mut stream,
+                    "404 Not Found",
+                    "text/plain",
+                    b"File not found",
+                )
+                .await;
             };
-            let (Ok(mut file), Ok(meta)) =
-                (tokio::fs::File::open(&path).await, tokio::fs::metadata(&path).await)
-            else {
-                return send_response(&mut stream, "404 Not Found", "text/plain", b"File not found")
-                    .await;
+            let (Ok(mut file), Ok(meta)) = (
+                tokio::fs::File::open(&path).await,
+                tokio::fs::metadata(&path).await,
+            ) else {
+                return send_response(
+                    &mut stream,
+                    "404 Not Found",
+                    "text/plain",
+                    b"File not found",
+                )
+                .await;
             };
             // The file may have changed since it was queued.
             let size = if meta.is_file() { meta.len() } else { size };
@@ -1002,7 +1072,13 @@ async fn serve_turbo_conn(
 fn attachment(name: &str) -> String {
     let plain: String = name
         .chars()
-        .map(|c| if c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '%') || c == ' ' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '%') || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let mut encoded = String::new();
     for b in name.bytes() {
@@ -1030,7 +1106,10 @@ pub async fn running_window_url() -> Option<String> {
     }
     ask_engine(port, key, "POST", "/api/action", r#"{"action":"quit"}"#).await?;
     for _ in 0..50 {
-        if TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.is_err() {
+        if TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .is_err()
+        {
             break;
         }
         tokio::time::sleep(Duration::from_millis(60)).await;
@@ -1050,9 +1129,15 @@ async fn ask_engine(port: u16, key: &str, method: &str, path: &str, body: &str) 
         s.write_all(req.as_bytes()).await.ok()?;
         let mut start = [0u8; 12];
         s.read_exact(&mut start).await.ok()?;
-        std::str::from_utf8(&start).ok()?.strip_prefix("HTTP/1.1 ")?.parse().ok()
+        std::str::from_utf8(&start)
+            .ok()?
+            .strip_prefix("HTTP/1.1 ")?
+            .parse()
+            .ok()
     };
-    tokio::time::timeout(Duration::from_secs(2), ask).await.ok()?
+    tokio::time::timeout(Duration::from_secs(2), ask)
+        .await
+        .ok()?
 }
 
 pub fn window_url(port: u16, key: &str) -> String {
@@ -1093,7 +1178,10 @@ mod tests {
             method: "POST".into(),
             path: "/".into(),
             query: HashMap::new(),
-            headers: pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            headers: pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             content_length: None,
             leftover: Vec::new(),
         }
@@ -1104,12 +1192,20 @@ mod tests {
         let ok = [("host", "127.0.0.1:5"), ("cookie", "a=b; beam_5=secret")];
         assert!(from_our_window(&head(&ok), 5, "secret"));
         assert!(!from_our_window(&head(&ok), 5, "other!"));
-        for (k, v) in [("host", "evil.example"), ("origin", "https://evil.example"), ("origin", "null")] {
+        for (k, v) in [
+            ("host", "evil.example"),
+            ("origin", "https://evil.example"),
+            ("origin", "null"),
+        ] {
             let mut h = head(&ok);
             h.headers.insert(k.into(), v.into());
             assert!(!from_our_window(&h, 5, "secret"), "{k}: {v}");
         }
-        assert!(!from_our_window(&head(&[("host", "127.0.0.1:5")]), 5, "secret"));
+        assert!(!from_our_window(
+            &head(&[("host", "127.0.0.1:5")]),
+            5,
+            "secret"
+        ));
     }
 
     #[test]
