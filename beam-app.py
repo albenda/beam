@@ -128,6 +128,10 @@ class DesktopNotifier:
         summary_txt = offer.get("summary", "קובץ" if he else "File")
         title = f"בקשת שיתוף מ־{sender}" if he else f"{sender} wants to share"
         body = GLib.markup_escape_text(summary_txt)
+        if code := offer.get("code"):
+            # Accept is right here, so the digits to compare must be here too.
+            label = "אותו קוד במסך השני?" if he else "Same code on the other screen?"
+            body += f"\n{label} \u2066{code[:3]} {code[3:]}\u2069"
         actions = (
             ["accept", "קבל ושמור", "decline", "דחה", "default", "פתח"]
             if he

@@ -42,6 +42,12 @@ pub fn safe_name(raw: &str) -> String {
     name
 }
 
+/// A name from the network as the person may see it, folders included: what is on screen
+/// before the answer must be what gets saved after it.
+pub fn shown_name(raw: &str) -> String {
+    raw.chars().filter(|c| !c.is_control() && !is_direction_override(*c)).collect()
+}
+
 /// Characters that make "photo\u{202e}gpj.exe" look like "photoexe.jpg".
 fn is_direction_override(c: char) -> bool {
     matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
@@ -136,10 +142,26 @@ impl PartFile {
             // Close it for real: Windows cannot rename an open file.
             drop(f.into_std().await);
         }
-        tokio::fs::rename(&self.part, &self.dest).await?;
+        rename_when_free(&self.part, &self.dest).await?;
         self.finished = true;
         mark_from_network(&self.dest);
         Ok(self.dest.clone())
+    }
+}
+
+/// On Windows an antivirus often opens a new file for a moment, and until it lets go the file
+/// cannot be renamed. Waits for that a little, so that a file that arrived whole isn't lost.
+async fn rename_when_free(from: &Path, to: &Path) -> io::Result<()> {
+    let mut tries = if cfg!(windows) { 40 } else { 0 };
+    loop {
+        match tokio::fs::rename(from, to).await {
+            // 32 is "in use by another program".
+            Err(e) if tries > 0 && (e.kind() == io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(32)) => {
+                tries -= 1;
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            done => return done,
+        }
     }
 }
 
@@ -160,7 +182,7 @@ impl Drop for PartFile {
 
 /// Tells the system that the file came from another computer, so that Windows SmartScreen
 /// and macOS Gatekeeper check programs before they run, as they do for browser downloads.
-fn mark_from_network(path: &Path) {
+pub fn mark_from_network(path: &Path) {
     #[cfg(windows)]
     {
         let mut stream = path.as_os_str().to_owned();
@@ -174,6 +196,18 @@ fn mark_from_network(path: &Path) {
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     let _ = path;
+}
+
+/// The same for everything inside a folder. Links are left alone.
+pub fn mark_all_from_network(path: &Path) {
+    let Ok(kind) = std::fs::symlink_metadata(path) else { return };
+    if kind.is_dir() {
+        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+            mark_all_from_network(&entry.path());
+        }
+    } else if kind.is_file() {
+        mark_from_network(path);
+    }
 }
 
 /// Files that run code when opened. Beam shows them in their folder instead of running them.
@@ -264,6 +298,12 @@ mod tests {
         assert!(long.len() <= MAX_NAME_BYTES && long.ends_with(".mov"), "{}", long.len());
     }
 
+    #[test]
+    fn the_question_shows_the_name_that_is_saved() {
+        assert_eq!(shown_name("Trip/photo\u{202e}gpj.exe"), "Trip/photogpj.exe");
+        assert_eq!(shown_name("תמונה.jpg"), "תמונה.jpg");
+    }
+
     #[tokio::test]
     async fn existing_files_are_never_overwritten() {
         let dir = tempfile::tempdir().unwrap();
@@ -274,6 +314,22 @@ mod tests {
         assert_eq!(got.file_name().unwrap(), "a (2).txt");
         assert_eq!(std::fs::read(got).unwrap(), b"new");
         assert_eq!(std::fs::read(dir.path().join("a.txt")).unwrap(), b"mine");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_file_that_an_antivirus_is_reading_is_not_lost() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let mut f = PartFile::create(dir.path(), "a.txt").await.unwrap();
+        f.write_all(b"hello").await.unwrap();
+        // 3 lets others read and write, but not rename.
+        let reader = std::fs::OpenOptions::new().read(true).share_mode(3).open(&f.part).unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(reader);
+        });
+        assert_eq!(std::fs::read(f.finish().await.unwrap()).unwrap(), b"hello");
     }
 
     #[tokio::test]

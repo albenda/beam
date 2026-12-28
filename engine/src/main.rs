@@ -5,7 +5,7 @@ mod embedded_assets;
 mod http_server;
 
 use std::net::Ipv4Addr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use beam_engine::{files, identity, lan_engine, net, state, thumb};
 use tokio::net::TcpListener;
@@ -13,33 +13,14 @@ use tokio::net::TcpListener;
 use crate::airdrop::AirDropHandle;
 use crate::state::SharedState;
 
-fn resolve_project_root() -> PathBuf {
-    if let Ok(root) = std::env::var("BEAM_ROOT") {
-        let p = PathBuf::from(root);
-        if p.join("ui/desktop.html").exists() {
-            return p;
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        let mut cur = exe.parent();
-        while let Some(dir) = cur {
-            if dir.join("ui/desktop.html").exists() {
-                return dir.to_path_buf();
-            }
-            let share = dir.join("../share/beam");
-            if share.join("ui/desktop.html").exists() {
-                return share;
-            }
-            cur = dir.parent();
-        }
-    }
-    if let Some(data) = dirs::data_local_dir() {
-        let installed = data.join("beam");
-        if installed.join("ui/desktop.html").exists() {
-            return installed;
-        }
-    }
-    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+/// Where to read the window's files from, if not from the program itself. Only a folder that
+/// was named on purpose counts: received files may land beside the program or in the current
+/// folder, so nothing there is ever looked at.
+fn asset_root() -> Option<PathBuf> {
+    let named = std::env::var_os("BEAM_ROOT").map(PathBuf::from);
+    // While developing, changes to the page show without building again.
+    let source = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join(".."));
+    named.into_iter().chain(source).find(|p| p.is_absolute() && p.join("ui/desktop.html").exists())
 }
 
 fn launch_app_window(url: &str) {
@@ -51,7 +32,7 @@ fn launch_app_window(url: &str) {
             r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         ];
         for bin in candidates {
-            if std::path::Path::new(bin).exists() {
+            if Path::new(bin).exists() {
                 let _ = std::process::Command::new(bin)
                     .arg(format!("--app={url}"))
                     .arg("--window-size=960,650")
@@ -90,9 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let project_root = resolve_project_root();
-    let ui_dir = project_root.join("ui");
-    let assets_dir = project_root.join("assets");
+    let root = asset_root();
 
     let desired_ui_port: u16 = args
         .iter()
@@ -139,8 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (ui_port, turbo_port) = http_server::start_servers(
         state.clone(),
         airdrop,
-        ui_dir,
-        assets_dir,
+        root,
         ui_listener,
         desired_turbo_port,
         shutdown_rx,

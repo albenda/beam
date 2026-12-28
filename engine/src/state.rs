@@ -35,6 +35,10 @@ pub struct SavedConfig {
     pub device_name: Option<String>,
     #[serde(default)]
     pub contacts: HashMap<String, String>,
+    /// Devices whose digits were compared while sending to them, with their names then.
+    /// They may receive from us; unlike `contacts` they may not send without asking.
+    #[serde(default)]
+    pub confirmed: HashMap<String, String>,
     #[serde(default)]
     pub mode: Option<DiscoverMode>,
     #[serde(default)]
@@ -127,6 +131,8 @@ pub struct TransferView {
     pub urls: Vec<String>,
     pub error: Option<String>,
     pub code: Option<String>,
+    /// Sending: nothing leaves before the person says that both screens show `code`.
+    pub needs_confirm: bool,
     pub started_ms: u64,
     pub updated_ms: u64,
     #[serde(skip)]
@@ -219,6 +225,7 @@ pub struct InnerState {
     pub theme: String,
     pub language: String,
     pub contacts: HashMap<String, String>,
+    pub confirmed: HashMap<String, String>,
     pub download_dir: PathBuf,
     pub lan_ip: String,
     pub turbo_port: u16,
@@ -229,6 +236,7 @@ pub struct InnerState {
     /// When a phone last used the QR link.
     pub turbo_used: Instant,
     pub cancels: HashMap<String, Arc<Notify>>,
+    pub confirms: HashMap<String, Arc<Notify>>,
     pub radio: RadioStatus,
     pub peers: HashMap<String, PeerEndpoint>,
     /// Devices that Bonjour found, by id, and where to announce ourselves to each.
@@ -489,7 +497,10 @@ fn computer_name() -> String {
     let raw = std::env::var("COMPUTERNAME").ok().filter(|s| !s.is_empty()).or_else(|| {
         #[cfg(target_os = "macos")]
         let out = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output();
-        #[cfg(not(target_os = "macos"))]
+        // Windows always has COMPUTERNAME, and would look for a program beside Beam first.
+        #[cfg(windows)]
+        let out: std::io::Result<std::process::Output> = Err(std::io::ErrorKind::NotFound.into());
+        #[cfg(not(any(windows, target_os = "macos")))]
         let out = std::process::Command::new("hostname").output();
         out.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
     });
@@ -578,6 +589,8 @@ impl SharedState {
                 theme,
                 language,
                 contacts: cfg.contacts,
+                confirmed: cfg.confirmed,
+                confirms: HashMap::new(),
                 download_dir,
                 lan_ip,
                 turbo_port,
@@ -660,6 +673,7 @@ impl SharedState {
             urls: Vec::new(),
             error: None,
             code: Some("402719".into()),
+            needs_confirm: true,
             started_ms: now_ms(),
             updated_ms: now_ms(),
             started_at: Instant::now(),
@@ -674,6 +688,7 @@ impl SharedState {
             SavedConfig {
                 device_name: Some(s.device_name.clone()),
                 contacts: s.contacts.clone(),
+                confirmed: s.confirmed.clone(),
                 mode: Some(s.mode),
                 auto_accept: Some(s.auto_accept),
                 theme: Some(s.theme.clone()),
@@ -790,6 +805,7 @@ impl SharedState {
                 s.contacts.insert(key.to_string(), name.to_string());
             } else {
                 s.contacts.remove(key);
+                s.confirmed.remove(key);
             }
         }
         self.save_config();
@@ -830,6 +846,26 @@ impl SharedState {
     pub fn cancel(&self, id: &str) -> bool {
         let signal = self.lock().cancels.get(id).cloned();
         signal.map(|n| n.notify_one()).is_some()
+    }
+
+    /// The digits on both screens match, so the files may go. Remembers the device, so that
+    /// the next time needs no comparing. Returns false if nothing waits for this answer.
+    pub fn confirm_send(&self, id: &str) -> bool {
+        {
+            let mut guard = self.lock();
+            let s = &mut *guard;
+            let Some(go) = s.confirms.remove(id) else { return false };
+            if let Some(t) = s.transfers.iter_mut().find(|t| t.id == id) {
+                t.needs_confirm = false;
+                if let Some(peer) = &t.peer_id {
+                    s.confirmed.insert(peer.clone(), t.peer_name.clone());
+                }
+            }
+            go.notify_one();
+        }
+        self.save_config();
+        self.broadcast_state();
+        true
     }
 
     pub fn change_settings(
@@ -884,10 +920,12 @@ impl SharedState {
         {
             let mut s = self.lock();
             s.cancels.remove(id);
+            s.confirms.remove(id);
             s.incoming.remove(id);
             if let Some(t) = s.transfers.iter_mut().find(|t| t.id == id) {
                 t.status = status.into();
                 t.error = error;
+                t.needs_confirm = false;
                 t.updated_ms = now_ms();
             }
         }

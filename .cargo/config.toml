@@ -1,0 +1,4 @@
+# Windows loads libraries from the program's own folder first. For the portable version that is
+# where received files go, so look for Windows' own libraries only in System32.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]

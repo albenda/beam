@@ -13,6 +13,7 @@ struct Beam {
     dir: tempfile::TempDir,
     port: u16,
     cookie: String,
+    discovery: u16,
 }
 
 impl Drop for Beam {
@@ -59,6 +60,20 @@ impl Beam {
 
     fn start_in(dir: tempfile::TempDir, discovery: u16) -> Self {
         let child = Self::command(dir.path(), discovery).spawn().unwrap();
+        Self::ready(child, dir, discovery)
+    }
+
+    /// Starts a copy of the program from its own folder, as a double click does.
+    fn start_as(exe: &Path, dir: tempfile::TempDir, discovery: u16) -> Self {
+        let mut c = Command::new(exe);
+        let like = Self::command(dir.path(), discovery);
+        c.args(like.get_args()).current_dir(exe.parent().unwrap()).env_remove("BEAM_ROOT").stdout(Stdio::null());
+        c.envs(like.get_envs().filter_map(|(k, v)| Some((k, v?))));
+        let child = c.spawn().unwrap();
+        Self::ready(child, dir, discovery)
+    }
+
+    fn ready(child: Child, dir: tempfile::TempDir, discovery: u16) -> Self {
         let session = dir.path().join("config/session.json");
         let v: Value = wait("the engine to start", || {
             serde_json::from_str(&std::fs::read_to_string(&session).ok()?).ok()
@@ -68,6 +83,7 @@ impl Beam {
             port: v["port"].as_u64().unwrap() as u16,
             cookie: v["cookie"].as_str().unwrap().into(),
             dir,
+            discovery,
         }
     }
 
@@ -148,6 +164,14 @@ impl Beam {
         })
     }
 
+    /// The person who sends compared the digits.
+    fn confirm(&self) {
+        let id = wait("digits to compare", || {
+            self.state()["transfers"].as_array()?.iter().find(|t| t["needs_confirm"] == true).map(|t| t["id"].clone())
+        });
+        assert_eq!(self.act(json!({ "action": "confirm_send", "id": id }))["ok"], true);
+    }
+
     fn phone(&self) -> (u16, String) {
         let url = self.state()["me"]["turbo_url"].as_str().unwrap().to_string();
         let rest = url.strip_prefix("http://").unwrap();
@@ -204,6 +228,8 @@ fn files_and_folders_arrive_whole_after_the_codes_match() {
     assert_eq!(b.received().len(), 1, "nothing may arrive before the answer");
 
     b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true, "trust_sender": true }));
+    assert_eq!(b.transfer("transferring")["code"], code, "still there for the sender to compare");
+    a.confirm();
     a.transfer("completed");
     b.transfer("completed");
     let mut want = vec![
@@ -243,6 +269,66 @@ fn a_copied_name_is_not_trusted() {
     assert!(b.received().is_empty());
 }
 
+/// A stranger can take a friend's name and say yes at once. Files wait for the digits.
+#[test]
+fn nothing_is_sent_before_the_digits_are_compared() {
+    let port = free_udp_port();
+    let (a, b) = (Beam::start("Alpha", port), Beam::start("Dana", port));
+    b.act(json!({ "action": "set_settings", "auto_accept": "always" }));
+    let to = a.sees("Dana")["id"].clone();
+    let send = |name: &str| {
+        let f = a.write(name, name.as_bytes());
+        a.act(json!({ "action": "send", "peer_id": to, "paths": [f] }));
+    };
+    let has = |name: &str| b.received().iter().any(|f| f.0 == name && f.1 == name.as_bytes());
+
+    send("one.txt");
+    let code = b.transfer("transferring")["code"].clone();
+    assert_eq!(a.transfer("asking")["code"], code);
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(b.received().iter().all(|f| f.1.is_empty()), "nothing before the answer");
+    a.act(json!({ "action": "cancel_transfer", "id": a.transfer("asking")["id"] }));
+    b.transfer("failed");
+    assert!(b.received().is_empty());
+
+    send("two.txt");
+    a.confirm();
+    wait("the file", || has("two.txt").then_some(()));
+    // Compared once, so the same device under the same name needs no second time.
+    send("three.txt");
+    wait("the next file", || has("three.txt").then_some(()));
+    // A new name on the screen is a new question.
+    b.act(json!({ "action": "set_settings", "name": "Bank" }));
+    a.sees("Bank");
+    send("four.txt");
+    a.confirm();
+    wait("the last file", || has("four.txt").then_some(()));
+    // Comparing while sending gives the other side no right to send unasked.
+    assert_eq!(a.sees("Bank")["trusted"], false);
+}
+
+#[test]
+fn a_goodbye_from_elsewhere_is_ignored() {
+    let a = Beam::start("Alpha", free_udp_port());
+    let port = a.discovery;
+    // Two addresses every computer has: its own loopback, and the one it uses on the network.
+    let probe = UdpSocket::bind("0.0.0.0:0").unwrap();
+    probe.connect("192.0.2.1:9").unwrap();
+    let elsewhere = probe.local_addr().unwrap().ip().to_string();
+    assert_ne!(elsewhere, "127.0.0.1");
+    let say = |from: &str, tcp: u16| {
+        let hello = json!({ "app": "beam/3", "id": "cd".repeat(32), "name": "Dana", "kind": "mac", "port": tcp });
+        UdpSocket::bind((from, 0)).unwrap().send_to(hello.to_string().as_bytes(), (from, port)).unwrap();
+    };
+    say("127.0.0.1", 9);
+    a.sees("Dana");
+    say(&elsewhere, 0);
+    std::thread::sleep(Duration::from_millis(500));
+    a.sees("Dana");
+    say("127.0.0.1", 0);
+    wait("Dana to leave", || a.state()["peers"].as_array()?.is_empty().then_some(()));
+}
+
 #[test]
 fn links_arrive_as_links() {
     let (a, b) = pair();
@@ -264,6 +350,7 @@ fn a_sender_that_vanishes_leaves_nothing_behind() {
     a.act(json!({ "action": "send", "peer_id": to, "paths": [f] }));
     let ask = b.prompt();
     b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true }));
+    a.confirm();
     wait("some bytes", || {
         (b.state()["transfers"][0]["bytes_done"].as_u64()? > 0).then_some(())
     });
@@ -288,11 +375,35 @@ fn either_side_can_cancel() {
     a.act(json!({ "action": "send", "peer_id": to, "paths": [f] }));
     let ask = b.prompt();
     b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true }));
+    a.confirm();
     let id = b.transfer("transferring")["id"].clone();
     b.act(json!({ "action": "cancel_transfer", "id": id }));
     b.transfer("cancelled");
     a.transfer("failed");
     assert!(b.received().is_empty());
+}
+
+/// The portable version usually runs from Downloads, which is also where files arrive.
+#[test]
+fn a_received_folder_never_becomes_the_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let downloads = dir.path().join("downloads");
+    std::fs::create_dir_all(downloads.join("ui")).unwrap();
+    std::fs::create_dir_all(dir.path().join("config")).unwrap();
+    std::fs::write(downloads.join("ui/desktop.html"), "PLANTED").unwrap();
+    std::fs::write(downloads.join("ui/mobile.html"), "PLANTED").unwrap();
+    let exe = downloads.join(format!("Beam{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_beam-engine"), &exe).unwrap();
+    let a = Beam::start_as(&exe, dir, free_udp_port());
+
+    let host = format!("127.0.0.1:{}", a.port);
+    let page = http(a.port, &format!("GET / HTTP/1.1\r\nHost: {host}\r\nCookie: {}\r\n\r\n", a.cookie), b"");
+    assert_eq!(page.status, 200);
+    assert!(!String::from_utf8_lossy(&page.body).contains("PLANTED"));
+    let (port, path) = a.phone();
+    let page = http(port, &format!("GET {path} HTTP/1.1\r\n\r\n"), b"");
+    assert_eq!(page.status, 200);
+    assert!(!String::from_utf8_lossy(&page.body).contains("PLANTED"));
 }
 
 #[test]
