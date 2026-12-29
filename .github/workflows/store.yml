@@ -5,18 +5,18 @@ on:
 permissions:
   contents: read
 jobs:
-  store:
+  desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+        v: ["24.04", "26.04"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: bash store-test.sh
+      - run: bash vm/run.sh ${{ matrix.v }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: store-${{ matrix.os }}
+          name: desktop-${{ matrix.v }}
           path: out
