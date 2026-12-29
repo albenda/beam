@@ -27,8 +27,8 @@ something was found in them. The code is open, GitHub builds every download from
 change is [scanned for known holes](https://github.com/albenda/beam/actions/workflows/security.yml).
 You can compare a download with `SHA256SUMS.txt` in the release, or [build it yourself](#build-it-yourself).
 
-The version without installation is not available right now. Please use
-[the Windows installer](https://github.com/albenda/beam/releases/latest/download/Beam-Windows-Setup.exe).
+There is also a single-file Windows program that needs no installation:
+[Beam-Windows-Portable.exe](https://github.com/albenda/beam/releases/latest/download/Beam-Windows-Portable.exe).
 
 ## How it works
 
