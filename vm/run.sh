@@ -8,8 +8,7 @@ sudo mkdir -p /mnt/iso; sudo chown $USER /mnt/iso
 f=$(curl -fsSL https://releases.ubuntu.com/$V/ | grep -o 'ubuntu-[0-9.]*-desktop-amd64.iso' | sort -V | tail -1)
 curl -fsSL -o /mnt/iso/u.iso https://releases.ubuntu.com/$V/$f & wait
 B=https://github.com/albenda/beam/releases/latest/download
-curl -fsSL -o dist/Beam-Linux-x86_64.deb $B/Beam-Linux-x86_64.deb; curl -fsSL -o dist/Beam-Linux-x86_64.rpm $B/Beam-Linux-x86_64.rpm
-bash packaging/linux/build-installer.sh; cp dist/*.deb dist/Beam-Linux.tar.gz www/
+(cd www; curl -fsSLO $B/Beam-Linux.tar.gz; curl -fsSLO $B/SHA256SUMS.txt; grep ' Beam-Linux.tar.gz$' SHA256SUMS.txt | sha256sum -c -) || exit 1
 mkdir -p m; sudo mount -o loop,ro /mnt/iso/u.iso m; cp m/casper/vmlinuz m/casper/initrd . ; sudo umount m
 echo 'instance-id: beam' > www/ci/meta-data; : > www/ci/vendor-data
 cat > www/ci/user-data <<'U'
