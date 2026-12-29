@@ -60,20 +60,6 @@ def command():
     return None
 
 
-# Runs as root. The package is copied first: apt reads it as a user who may not enter this folder.
-ROOT = r"""
-set -e
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; chmod 755 "$T"
-case "$1" in
-  apt) cp "$2" "$T/beam.deb"; export DEBIAN_FRONTEND=noninteractive
-    i() { apt-get install -y -q --allow-downgrades --reinstall -o DPkg::Lock::Timeout=240 "$T/beam.deb"; }
-    i || { apt-get update -q; i; } ;;
-  dnf) cp "$2" "$T/beam.rpm"; dnf install -y "$T/beam.rpm" ;;
-  zypper) cp "$2" "$T/beam.rpm"; zypper --non-interactive install --allow-unsigned-rpm "$T/beam.rpm" ;;
-esac
-"""
-
-
 def remove_home_copy():
     """An older Beam that the script put in the home folder would start instead of this one."""
     home = Path.home()
@@ -166,7 +152,7 @@ class Window(Gtk.Window):
         threading.Thread(target=self.install, daemon=True).start()
 
     def install(self):
-        run = subprocess.Popen(["pkexec", "/bin/sh", "-c", ROOT, "beam-install", *self.how],
+        run = subprocess.Popen(["pkexec", str(FILES / "install-beam"), *self.how],
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, errors="replace")
         output = ""

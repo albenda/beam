@@ -9,6 +9,7 @@ DIR="$WORK/Beam-Linux" # named like the file, so that opening it makes one folde
 mkdir -p "$DIR/.files"
 cc -Os -static -no-pie -s packaging/linux/installer/start.c -o "$DIR/Install Beam"
 cp packaging/linux/installer/installer.py "$DIR/.files/"
+install -m 755 packaging/linux/installer/install-beam "$DIR/.files/install-beam"
 cp assets/beam-512.png "$DIR/.files/beam.png"
 cp dist/Beam-Linux-x86_64.deb "$DIR/.files/beam.deb"
 cp dist/Beam-Linux-x86_64.rpm "$DIR/.files/beam.rpm"

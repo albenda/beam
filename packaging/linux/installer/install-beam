@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs as root: install-beam apt|dnf|zypper PACKAGE
+# The package is copied first, because apt reads it as a user who may not enter this folder.
+set -e
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; chmod 755 "$T"
+case "$1" in
+  apt) cp "$2" "$T/beam.deb"; export DEBIAN_FRONTEND=noninteractive
+    i() { apt-get install -y -q --allow-downgrades --reinstall -o DPkg::Lock::Timeout=240 "$T/beam.deb"; }
+    # If something Beam needs is missing, the list of packages may be old.
+    i || { apt-get update -q; i; } ;;
+  dnf) cp "$2" "$T/beam.rpm"; dnf install -y "$T/beam.rpm" ;;
+  zypper) cp "$2" "$T/beam.rpm"; zypper --non-interactive install --allow-unsigned-rpm "$T/beam.rpm" ;;
+esac
