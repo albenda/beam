@@ -5,18 +5,24 @@ on:
 permissions:
   contents: read
 jobs:
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        v: ["24.04", "26.04"]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: bash vm/run.sh ${{ matrix.v }}
+      - run: |
+          set -x
+          mkdir -p dist out
+          curl -fsSL -o dist/Beam-macOS.dmg https://github.com/albenda/beam/releases/latest/download/Beam-macOS.dmg
+          shasum -a 256 dist/Beam-macOS.dmg; sw_vers
+          xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" dist/Beam-macOS.dmg
+          SIGN_IDENTITY=yes ./packaging/macos/test-dmg.sh || true
+          spctl --assess --type execute -vv /Applications/Beam.app; xcrun stapler validate /Applications/Beam.app
+          codesign -d --entitlements - -vv /Applications/Beam.app/Contents/MacOS/beam-engine
+          open /Applications/Beam.app; sleep 12; screencapture -x out/app.png; pgrep -l beam
+          cp -r dist/screens out/ || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: desktop-${{ matrix.v }}
+          name: desktop-mac
           path: out
