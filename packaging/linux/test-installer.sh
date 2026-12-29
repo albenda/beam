@@ -25,5 +25,9 @@ sleep 2; shot 4-installed
 dpkg -s beam | grep -q "^Status: install ok installed"
 [[ ! -e ~/.local/bin/beam-engine && ! -e ~/.local/share/beam ]]
 timeout 5 xdotool key Return; sleep 12; shot 5-beam
-pgrep -x beam-engine > /dev/null
+if ! pgrep -x beam-engine > /dev/null; then
+  echo "Beam did not start. Again, with its messages:"
+  timeout 15 /usr/bin/beam || true
+  exit 1
+fi
 pkill -f /usr/bin/beam || true

@@ -480,6 +480,7 @@
       emptyDesc: (n) => airdropOn()
         ? `On an iPhone, iPad or Mac: Share, <strong>AirDrop</strong>, <strong>${n}</strong>. Another computer with Beam shows up here by itself.`
         : `Open Beam on another computer on this network and it shows up here. A phone can scan a code instead.`,
+      emptyMac: 'Still empty? In System Settings, Privacy & Security, Local Network, Beam must be on.',
       scanNow: 'Look again',
       waitingAccept: 'Waiting…',
       incomingAsk: 'Incoming…',
@@ -611,6 +612,7 @@
       emptyDesc: (n) => airdropOn()
         ? `באייפון, באייפד או במק: שיתוף, <strong>AirDrop</strong>, <strong>${n}</strong>. מחשב נוסף עם Beam מופיע כאן מעצמו.`
         : `פותחים Beam במחשב נוסף באותה רשת, והוא מופיע כאן. עם טלפון סורקים קוד.`,
+      emptyMac: 'עדיין ריק? ב־System Settings, תחת Privacy & Security ואז Local Network, הבורר של Beam צריך להיות דלוק.',
       scanNow: 'חיפוש חוזר',
       waitingAccept: 'ממתין לאישור…',
       incomingAsk: 'בקשה נכנסת…',
@@ -979,7 +981,7 @@
       patch(arena, `
         <div class="empty">
           <div class="empty-title">${esc(t.emptyTitle)}</div>
-          <div class="empty-desc">${t.emptyDesc(esc(snap.me.name))}</div>
+          <div class="empty-desc">${t.emptyDesc(esc(snap.me.name))}${snap.me.platform === 'macos' ? `<br>${esc(t.emptyMac)}` : ''}</div>
           <div class="empty-actions">
             <button class="btn" id="btnEmptyScan">${esc(t.scanNow)}</button>
             <button class="btn" id="btnEmptyQr">${esc(t.connectPhone)}</button>
