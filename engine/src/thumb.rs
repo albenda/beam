@@ -1,9 +1,29 @@
 //! Fast thumbnail generator for photos and videos (outbound FileIcon & UI history previews).
 
-use std::path::Path;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::base64_util;
+
+/// ffmpeg, if this computer has it, limited to reading the one file it is given.
+fn ffmpeg() -> Option<Command> {
+    let beside_us = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let mut c = Command::new(find_program("ffmpeg", &std::env::var_os("PATH")?, &beside_us)?);
+    c.args(["-nostdin", "-protocol_whitelist", "file"]);
+    Some(c)
+}
+
+/// Looks a program up in PATH, but never in `not_in`. Windows on its own looks in the folder
+/// of the running program first, and for the portable version that is where received files go.
+fn find_program(name: &str, path: &OsStr, not_in: &Path) -> Option<PathBuf> {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let real = |p: &Path| p.canonicalize().ok();
+    std::env::split_paths(path)
+        .filter(|d| d.is_absolute() && real(d) != real(not_in))
+        .map(|d| d.join(&file))
+        .find(|p| p.is_file())
+}
 
 /// Generates a 256x256 JPEG thumbnail bytes for an image or video path.
 pub async fn make_jpeg_thumbnail(path: &Path) -> Option<Vec<u8>> {
@@ -20,7 +40,7 @@ pub async fn make_jpeg_thumbnail(path: &Path) -> Option<Vec<u8>> {
     let is_video = matches!(ext.as_str(), "mov" | "mp4" | "m4v" | "mkv" | "webm" | "avi");
     let is_image = matches!(
         ext.as_str(),
-        "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "svg" | "heic" | "heif"
+        "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "heic" | "heif"
     );
 
     if !is_video && !is_image {
@@ -31,7 +51,7 @@ pub async fn make_jpeg_thumbnail(path: &Path) -> Option<Vec<u8>> {
     tokio::task::spawn_blocking(move || {
         if is_video {
             // Try ffmpeg single-frame fast grab at 0.2s -> 256px JPEG on stdout
-            let out = Command::new("ffmpeg")
+            let out = ffmpeg()?
                 .args([
                     "-hide_banner",
                     "-loglevel",
@@ -87,7 +107,8 @@ if ok:
             }
         }
 
-        if let Ok(out) = Command::new("ffmpeg")
+        if let Some(mut ffmpeg) = ffmpeg()
+            && let Ok(out) = ffmpeg
             .args(["-hide_banner", "-loglevel", "error", "-i"])
             .arg(&path_buf)
             .args([
@@ -144,4 +165,20 @@ pub fn bytes_to_data_uri(bytes: &[u8]) -> Option<String> {
         "image/jpeg"
     };
     Some(format!("data:{mime};base64,{}", base64_util::encode(bytes)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_beside_us_is_never_used() {
+        let (ours, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let file = format!("tool{}", std::env::consts::EXE_SUFFIX);
+        std::fs::write(ours.path().join(&file), b"received").unwrap();
+        let path = std::env::join_paths([Path::new("."), ours.path(), theirs.path()]).unwrap();
+        assert_eq!(find_program("tool", &path, ours.path()), None);
+        std::fs::write(theirs.path().join(&file), b"installed").unwrap();
+        assert_eq!(find_program("tool", &path, ours.path()), Some(theirs.path().join(&file)));
+    }
 }

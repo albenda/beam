@@ -38,7 +38,7 @@ use crate::state::{
     PendingIncoming, SharedState, TransferView, classify_device, config_dir, human_model, now_ms,
     random_hex, summarize_files,
 };
-use crate::thumb;
+use crate::{files, thumb};
 
 const AIRDROP_PORT: u16 = 8770;
 const RECEIVE_PORT: u16 = 8771;
@@ -200,6 +200,7 @@ impl AirDropHandle {
                     urls: urls.clone(),
                     error: None,
                     code: None,
+                    needs_confirm: false,
                     started_ms: now_ms(),
                     updated_ms: now_ms(),
                     started_at: Instant::now(),
@@ -477,7 +478,7 @@ async fn handle_receiver_event(
                 Offer::Files(list) => (
                     list.iter()
                         .map(|f| FileOfferItem {
-                            name: f.name.clone(),
+                            name: files::shown_name(&f.name),
                             file_type: f.file_type.clone(),
                             size: f.size,
                             is_dir: f.is_directory,
@@ -529,6 +530,7 @@ async fn handle_receiver_event(
                         urls: urls.clone(),
                         error: None,
                     code: None,
+                        needs_confirm: false,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -666,6 +668,9 @@ async fn finish_received(
     paths: Vec<PathBuf>,
     urls: Vec<String>,
 ) {
+    // Before anything reads or opens them.
+    let received = paths.clone();
+    let _ = tokio::task::spawn_blocking(move || received.iter().for_each(|p| files::mark_all_from_network(p))).await;
     let generated_thumb = if let Some(first) = paths.first() {
         thumb::make_data_uri(first).await
     } else {

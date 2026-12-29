@@ -239,7 +239,7 @@
   /* ---------- A transfer ---------- */
   .transfer-island {
     position: absolute; bottom: 160px; left: 0; right: 0; margin-inline: auto; z-index: 15;
-    width: min(500px, calc(100vw - 36px)); padding: 11px 13px; border-radius: 18px;
+    width: min(560px, calc(100vw - 36px)); padding: 11px 13px; border-radius: 18px;
     background: var(--raised); box-shadow: var(--shadow-float);
     display: flex; align-items: center; gap: 13px;
     animation: rise 260ms var(--spring) both;
@@ -430,22 +430,22 @@
 <script>(()=>{const q=new URLSearchParams(location.hash.slice(1)),he=q.get('lang')!=='en',os=q.get('os')||'linux',fix=q.get('state'),th=q.get('theme')||'light',PIC='../rocks-s.webp';
 const D={linux:{name:he?'המחשב עם לינוקס':'Linux laptop',device_kind:'desktop'},win:{name:'Surface Laptop',device_kind:'desktop'},mac:{name:'MacBook Air',device_kind:'macbook'}},file={name:he?'חופשה.jpg':'Holiday.jpg',size:6.4*1048576};
 const peers=Object.keys(D).filter(k=>k!==os).map((k,i)=>({id:k,...D[k],transport:'lan',model:'',trusted:false}));
-const s={me:{name:D[os].name,kind:D[os].device_kind,mode:'Everyone',language:he?'he':'en',theme:th,platform:os==='win'?'windows':os,version:'3.1.1',auto_accept:'ask',turbo_url:'http://192.168.1.42:33981/drop/beam2026qr',download_dir:he?'הורדות':'Downloads'},radio:{state:'unsupported'},peers,transfers:[],incoming:[],history:[],staged:[]};
+const s={me:{name:D[os].name,kind:D[os].device_kind,mode:'Everyone',language:he?'he':'en',theme:th,platform:os==='win'?'windows':os,version:'3.1.2',auto_accept:'ask',turbo_url:'http://192.168.1.42:33981/drop/beam2026qr',download_dir:he?'הורדות':'Downloads'},radio:{state:'unsupported'},peers,transfers:[],incoming:[],history:[],staged:[]};
 let es,n=0,timers=[];const push=(type='state',data=s)=>es&&es.onmessage&&es.onmessage({data:JSON.stringify({type,data})}),wait=ms=>new Promise(r=>timers.push(setTimeout(r,ms))),tell=m=>parent!==window&&parent.postMessage({beam:m},'*');
 window.EventSource=class{constructor(){es=this;setTimeout(()=>{start();push();tell('ready')},0)}close(){}};
 const code=()=>String(100000+Math.random()*9e5|0),T=(dir,p,st,f)=>({id:'t'+ ++n,peer_id:p.id,peer_name:p.name,direction:dir,status:st,code:code(),bytes_total:f.size,bytes_done:0,speed_bps:0,summary:f.name,current_file:f.name,thumbnail:f.thumb===undefined?PIC:f.thumb,transport:'lan',saved_paths:[],urls:[]});
 async function run(t){t.status='transferring';push();for(let i=1;i<=24;i++){await wait(85);if(t.status!=='transferring')return;t.bytes_done=t.bytes_total*(1-Math.pow(1-i/24,1.6));push()}t.status='completed';if(t.direction==='receive')t.saved_paths=[t.summary];push();push('transfer_completed',t);tell('done');await wait(5200);s.transfers=s.transfers.filter(x=>x!==t);s.history.unshift({id:t.id,direction:t.direction,peer_name:t.peer_name,device_kind:D[t.peer_id].device_kind,summary:t.summary,bytes_total:t.bytes_total,thumbnail:t.thumbnail,at:Date.now(),status:'completed',saved_paths:[],urls:[]});push()}
-async function send(id,f){const p=peers.find(x=>x.id===id)||peers[0],t=T('send',p,'asking',f||file);s.transfers=[t];push();tell('ask');await wait(2600);if(t.status==='asking')run(t)}
+async function send(id,f,alone){const p=peers.find(x=>x.id===id)||peers[0],t=T('send',p,'asking',f||file);t.needs_confirm=!p.trusted&&!p.known&&t.bytes_total>0;s.transfers=[t];push();tell('ask');await wait(2600);if(alone)t.needs_confirm=false;while(t.needs_confirm&&t.status==='asking')await wait(100);if(t.status==='asking')run(t)}
 function receive(){const p=peers[1]||peers[0],i={id:'i'+ ++n,sender_id:p.id,sender_name:p.name,device_kind:p.device_kind,files:[file],urls:[],total_bytes:file.size,summary:file.name,thumbnail:PIC,code:code(),can_trust:true};s.transfers=[];s.incoming=[i];push()}
 const ok=o=>Promise.resolve(new Response(JSON.stringify({ok:true,...o}),{headers:{'Content-Type':'application/json'}})),up={};
 window.fetch=(u,o={})=>{u=String(u);if(u.startsWith('/api/browser-upload')){const name=new URLSearchParams(u.split('?')[1]).get('name'),b=o.body;up[name]={name,size:b&&b.size||1,thumb:b&&/^image\//.test(b.type)?URL.createObjectURL(b):null};return ok({path:name})}
 const a=JSON.parse(o.body||'{}');switch(a.action){case'send':send(a.peer_id,a.urls?{name:a.urls[0],size:0,thumb:null}:up[a.paths&&a.paths[0]]);break;
 case'answer_incoming':{const i=s.incoming[0];s.incoming=[];if(i&&a.accept){const p=peers.find(x=>x.id===i.sender_id),t=T('receive',p,'transferring',file);if(a.trust_sender)p.trusted=true;s.transfers=[t];run(t)}push();break}
-case'cancel_transfer':s.transfers.forEach(t=>t.status='cancelled');push();setTimeout(()=>{s.transfers=[];push()},1500);break;case'toggle_trust':{const p=peers.find(x=>x.id===a.key);if(p)p.trusted=a.trusted;push();break}
+case'confirm_send':{const t=s.transfers.find(t=>t.id===a.id);if(t){t.needs_confirm=false;const p=peers.find(x=>x.id===t.peer_id);if(p)p.known=true}push();break}case'cancel_transfer':s.transfers.forEach(t=>t.status='cancelled');push();setTimeout(()=>{s.transfers=[];push()},1500);break;case'toggle_trust':{const p=peers.find(x=>x.id===a.key);if(p)p.trusted=a.trusted;push();break}
 case'set_settings':for(const k of['mode','theme','language','auto_accept','name'])if(a[k])s.me[k]=a[k];push();break;case'remove_staged':s.staged=s.staged.filter(x=>x.id!==a.id);push();break;case'clear_history':s.history=[];push();break;case'stage_files':s.staged=(a.paths||[]).map((p,i)=>({id:'s'+i,name:p,size:up[p]?up[p].size:file.size}));push();break;case'renew_turbo':s.me.turbo_url=s.me.turbo_url.slice(0,-4)+code().slice(0,4);push();break}return ok()};
 const ck=HTMLInputElement.prototype.click;let aimed=null;HTMLInputElement.prototype.click=function(){if(this.id!=='browserFilePicker')return ck.call(this);if(document.getElementById('qrModalCard')){s.staged=[{id:'s0',...file}];push();return}send(aimed)};
 document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('.peer-card');aimed=c?c.dataset.peerId:null},true);
-addEventListener('message',e=>{if(e.source===parent&&e.data==='receive'&&!s.incoming.length)receive();else if(e.source===parent&&e.data==='send'&&!s.transfers.length&&!s.incoming.length)send(peers[0].id)});
+addEventListener('message',e=>{if(e.source===parent&&e.data==='receive'&&!s.incoming.length)receive();else if(e.source===parent&&e.data==='send'&&!s.transfers.length&&!s.incoming.length)send(peers[0].id,undefined,true)});
 const Off=()=>{};window.AudioContext=window.webkitAudioContext=undefined;
 function start(){const p=peers[0];if(fix==='ring'){const t=T('send',p,'transferring',file);t.bytes_done=t.bytes_total*.62;s.transfers=[t]}if(fix==='got'){const t=T('receive',p,'completed',file);t.bytes_done=t.bytes_total;t.saved_paths=['x'];s.transfers=[t]}if(fix==='ask'){receive();s.incoming[0].code='402719'}if(fix==='qr')setTimeout(()=>document.getElementById('btnTurboQr')?.click(),60)}
 })();</script><script src="qrcode.min.js"></script>
@@ -481,6 +481,7 @@ function start(){const p=peers[0];if(fix==='ring'){const t=T('send',p,'transferr
         interrupted: 'The connection was cut',
         disk_full: 'The disk is full',
         no_permission: 'Beam may not write there',
+        not_confirmed: 'The codes were not compared in time. Nothing was sent',
         wrong_device: 'Another device answered in its place. Nothing was sent',
         file_changed: 'The file changed while it was being sent',
       },
@@ -548,6 +549,7 @@ function start(){const p=peers[0];if(fix==='ring'){const t=T('send',p,'transferr
       autoToast: (n) => `Auto-receiving from ${n}…`,
       scanningToast: 'Looking for nearby devices…',
       codeSendLabel: 'Same code there?',
+      codeMatches: 'Yes, send',
       visible: { Everyone: 'Visible to everyone', Contacts: 'Visible to trusted only', Off: 'Not visible' },
       modes: [['Everyone', 'Everyone', 'Anyone on this network can ask to send'], ['Contacts', 'Trusted only', 'Requests from other computers are declined'], ['Off', 'No one', 'You can still send']],
       connectPhone: 'Use a phone',
@@ -610,6 +612,7 @@ function start(){const p=peers[0];if(fix==='ring'){const t=T('send',p,'transferr
         interrupted: 'החיבור נותק',
         disk_full: 'הדיסק מלא',
         no_permission: 'אין ל־Beam הרשאה לכתוב לשם',
+        not_confirmed: 'הקודים לא הושוו בזמן. שום דבר לא נשלח',
         wrong_device: 'מכשיר אחר ענה במקומו. שום דבר לא נשלח',
         file_changed: 'הקובץ השתנה בזמן השליחה',
       },
@@ -677,6 +680,7 @@ function start(){const p=peers[0];if(fix==='ring'){const t=T('send',p,'transferr
       autoToast: (n) => `מקבל אוטומטית מ־${n}…`,
       scanningToast: 'מחפש מכשירים קרובים…',
       codeSendLabel: 'אותו קוד שם?',
+      codeMatches: 'כן, לשלוח',
       visible: { Everyone: 'גלוי לכולם', Contacts: 'גלוי למוכרים בלבד', Off: 'לא גלוי' },
       modes: [['Everyone', 'כולם', 'כל מי שברשת הזאת יכול לבקש לשלוח'], ['Contacts', 'מוכרים בלבד', 'בקשות ממחשבים אחרים נדחות'], ['Off', 'אף אחד', 'עדיין אפשר לשלוח מכאן']],
       connectPhone: 'חיבור טלפון',
@@ -1118,7 +1122,8 @@ function start(){const p=peers[0];if(fix==='ring'){const t=T('send',p,'transferr
 
     let actionsHtml = '';
     if ((tx.status === 'transferring' || tx.status === 'asking') && tx.transport !== 'airdrop') {
-      actionsHtml = `<div class="island-actions" data-key="actions"><button class="btn btn-small" data-cancel="${esc(tx.id)}" title="${esc(t.cancelTransfer)}">${esc(t.cancel)}</button></div>`;
+      const confirmBtn = tx.needs_confirm ? `<button class="btn btn-small btn-primary" data-confirm="${esc(tx.id)}">${esc(t.codeMatches)}</button>` : '';
+      actionsHtml = `<div class="island-actions" data-key="actions">${confirmBtn}<button class="btn btn-small" data-cancel="${esc(tx.id)}" title="${esc(t.cancelTransfer)}">${esc(t.cancel)}</button></div>`;
     }
     if (tx.status === 'completed' && tx.direction === 'receive') {
       if (tx.saved_paths && tx.saved_paths.length > 0) {
@@ -1152,7 +1157,7 @@ function start(){const p=peers[0];if(fix==='ring'){const t=T('send',p,'transferr
             <span><bdi dir="ltr">${tx.bytes_total > 0 ? `${formatBytes(tx.bytes_done)} / ${formatBytes(tx.bytes_total)}` : ''}</bdi>${etaText ? ` · ${esc(etaText)}` : ''}</span>
           </div>
         </div>
-        ${tx.status === 'asking' && tx.direction === 'send' && tx.code ? `<div class="island-code" data-key="code"><small>${esc(t.codeSendLabel)}</small><b class="tabular" dir="ltr">${esc(showCode(tx.code))}</b></div>` : ''}
+        ${tx.code && (tx.status === 'asking' ? tx.direction === 'send' : tx.status === 'transferring') ? `<div class="island-code" data-key="code"><small>${esc(t.codeSendLabel)}</small><b class="tabular" dir="ltr">${esc(showCode(tx.code))}</b></div>` : ''}
         ${actionsHtml}
       </div>`;
     if (slot.dataset.html === html) return;
@@ -1161,7 +1166,9 @@ function start(){const p=peers[0];if(fix==='ring'){const t=T('send',p,'transferr
     slot.querySelectorAll('[data-cancel]').forEach(b => {
       b.onclick = () => apiAction({ action: 'cancel_transfer', id: b.dataset.cancel }).catch(() => {});
     });
-
+    slot.querySelectorAll('[data-confirm]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'confirm_send', id: b.dataset.confirm }).catch(() => {});
+    });
     slot.querySelectorAll('[data-open-path]').forEach(b => {
       b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath }).catch(() => {});
     });

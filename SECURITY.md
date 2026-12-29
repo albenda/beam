@@ -10,7 +10,9 @@ computers were neither encrypted nor tied to a verified device.
 
 - **Between computers:** TLS 1.3 with a key on each side, created on the first start. The six digits on
   both screens are derived from both keys and from this transfer, so a match means that nobody is in
-  between. Trusting a device stores its key, not its name.
+  between. The first time you send files to a device, no file leaves before you say that the digits
+  match. Names of files, and links, are part of the request itself, which the other device sees before
+  that. Trusting a device stores its key, not its name.
 - **The window:** it talks to the program over `127.0.0.1` with a secret that only your user can read.
   Requests from other websites are refused.
 - **Received files:** names are cleaned so that nothing is written outside Downloads, existing files are

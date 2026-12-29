@@ -35,6 +35,8 @@ wait("the test", (shots / "send-me-a-photo").exists)
 phone = wait("the phone", lambda: next(p for p in [*ask("/api/state")["peers"], None] if not p or p["device_kind"] == "iphone"))
 photo = pathlib.Path(__file__).parent / "Beam/Assets.xcassets/AppIcon.appiconset/icon.png"
 print(ask("/api/action", {"action": "send", "peer_id": phone["id"], "paths": [str(photo.resolve())]}))
+going = wait("digits to compare", lambda: next((t for t in ask("/api/state")["transfers"] if t["needs_confirm"]), None))
+print(ask("/api/action", {"action": "confirm_send", "id": going["id"]}))
 offer = wait("the link", lambda: ask("/api/state")["incoming"])[0]
 assert offer["urls"] == ["https://example.com/hello"], offer
 time.sleep(2)

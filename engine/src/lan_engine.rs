@@ -10,6 +10,7 @@
 //!                              <-     welcome {nonce}
 //! offer  {nonce, files, urls}  ->            (both screens can now show the same 6 digits)
 //!                              <-     accept | decline
+//!         (the person who sends says that the digits match, unless they did so before)
 //! file bytes, back to back     ->
 //!                              <-     done
 //! ```
@@ -18,6 +19,7 @@ use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rustls::pki_types::ServerName;
@@ -27,6 +29,7 @@ use tokio::io::{
     AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
 };
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
+use tokio::sync::Notify;
 use tokio::time::timeout;
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
@@ -46,6 +49,9 @@ const MODEL: &str = "Beam";
 
 const HANDSHAKE_TIME: Duration = Duration::from_secs(10);
 const PROMPT_TIME: Duration = Duration::from_secs(60);
+/// How long the sender may take to compare the digits after the receiver said yes. The
+/// receiver gives up after `STALL_TIME`.
+const CONFIRM_TIME: Duration = Duration::from_secs(25);
 /// How long a transfer may stand still before it counts as broken.
 const STALL_TIME: Duration = Duration::from_secs(30);
 const MAX_MESSAGE: u64 = 8 << 20;
@@ -260,7 +266,10 @@ fn note_beacon(state: &SharedState, b: Beacon, from: SocketAddr) -> bool {
     }
     let key = format!("lan:{}", b.id);
     if b.port == 0 {
-        return s.peers.remove(&key).is_some();
+        // A goodbye proves nothing either. At least it must come from where the device is, or
+        // anyone could hide it and take its place on the screen.
+        let same_place = s.peers.get(&key).and_then(|p| p.lan_addr).is_some_and(|a| a.ip() == from.ip());
+        return same_place && s.peers.remove(&key).is_some();
     }
     if !s.peers.contains_key(&key) && s.peers.len() >= MAX_PEERS {
         return false;
@@ -393,11 +402,11 @@ fn error_code(e: &io::Error) -> String {
     .into()
 }
 
-fn offer_items(files: &[FileInfo]) -> Vec<FileOfferItem> {
-    files
+fn offer_items(infos: &[FileInfo]) -> Vec<FileOfferItem> {
+    infos
         .iter()
         .map(|f| FileOfferItem {
-            name: f.name.clone(),
+            name: files::shown_name(&f.name),
             file_type: "public.data".into(),
             size: Some(f.size),
             is_dir: false,
@@ -406,14 +415,14 @@ fn offer_items(files: &[FileInfo]) -> Vec<FileOfferItem> {
 }
 
 /// "Holiday" for a folder's worth of files, else the usual summary.
-fn summary_of(files: &[FileInfo], urls: &[String], lang: &str) -> String {
+fn summary_of(infos: &[FileInfo], urls: &[String], lang: &str) -> String {
     if urls.is_empty()
-        && let Some((top, _)) = files.first().and_then(|f| f.name.split_once('/'))
-        && files.iter().all(|f| f.name.split_once('/').is_some_and(|(t, _)| t == top))
+        && let Some((top, _)) = infos.first().and_then(|f| f.name.split_once('/'))
+        && infos.iter().all(|f| f.name.split_once('/').is_some_and(|(t, _)| t == top))
     {
-        return top.to_string();
+        return files::shown_name(top);
     }
-    summarize_files(&offer_items(files), urls, lang)
+    summarize_files(&offer_items(infos), urls, lang)
 }
 
 fn is_web_link(u: &str) -> bool {
@@ -462,7 +471,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
     let tid = format!("lan-rx-{}", random_hex(5));
 
     // Check and reserve a place among the open questions in one step.
-    let (auto, refused, answer, dir) = {
+    let (auto, trusted, refused, answer, dir) = {
         let mut s = state.lock();
         let trusted = s.contacts.contains_key(&sender_key);
         let auto = s.auto_accept == AutoAcceptMode::Always
@@ -503,7 +512,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
                 answer = Some(rx);
             }
         }
-        (auto, refused, answer, s.download_dir.clone())
+        (auto, trusted, refused, answer, s.download_dir.clone())
     };
     if refused {
         write_msg(io.get_mut(), &Msg::Decline).await?;
@@ -538,6 +547,12 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
         }
     }
 
+    // The sender may still be comparing: keep the digits up until the first bytes arrive.
+    if let Some(t) = state.lock().transfers.iter_mut().find(|t| t.id == tid) {
+        t.status = "transferring".into();
+        t.code = (!trusted).then_some(code);
+    }
+    state.broadcast_state();
     let result = tokio::select! {
         r = receive_files(&state, &mut io, &tid, &dir, &files, total) => r,
         _ = cancel.notified() => {
@@ -626,7 +641,7 @@ where
             got += n as u64;
             if last_emit.elapsed() >= Duration::from_millis(100) {
                 last_emit = Instant::now();
-                state.update_transfer_progress(tid, got, Some(total), Some(&f.name));
+                state.update_transfer_progress(tid, got, Some(total), Some(&files::shown_name(&f.name)));
             }
         }
         let path = out.finish().await?;
@@ -673,6 +688,7 @@ fn new_transfer(
         urls: urls.to_vec(),
         error: None,
         code: None,
+        needs_confirm: false,
         started_ms: now_ms(),
         updated_ms: now_ms(),
         started_at: Instant::now(),
@@ -763,7 +779,7 @@ pub async fn send(
 
     tokio::spawn(async move {
         let result = tokio::select! {
-            r = send_files(&state, addr, &expected_id, &tid, &list, infos, &urls, total) => r,
+            r = send_files(&state, addr, &expected_id, &peer.name, &tid, &list, infos, &urls, total) => r,
             _ = cancel.notified() => {
                 state.end_transfer(&tid, "cancelled", None);
                 return;
@@ -785,6 +801,7 @@ async fn send_files(
     state: &SharedState,
     addr: SocketAddr,
     expected_id: &str,
+    peer_name: &str,
     tid: &str,
     list: &[Outgoing],
     infos: Vec<FileInfo>,
@@ -813,13 +830,24 @@ async fn send_files(
         return Err(bad("expected welcome"));
     };
     let code = pairing_code(&state.identity.fingerprint(), expected_id, &nonce, &theirs);
-    {
-        let mut s = state.lock();
-        let known = s.contacts.contains_key(&format!("lan:{expected_id}"));
+    // The handshake proves that this is the device on screen, not that it is whose name it
+    // shows. Only a person who compares the digits can tell, so nothing is sent before that.
+    // The offer itself already carries links, so for them there is nothing left to hold back.
+    let confirmed = {
+        let mut guard = state.lock();
+        let s = &mut *guard;
+        let key = format!("lan:{expected_id}");
+        let known = s.contacts.contains_key(&key) || s.confirmed.get(&key).is_some_and(|n| n == peer_name);
+        let wait = (!known && !list.is_empty()).then(|| Arc::new(Notify::new()));
+        if let Some(w) = &wait {
+            s.confirms.insert(tid.into(), w.clone());
+        }
         if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
             t.code = (!known).then_some(code);
+            t.needs_confirm = wait.is_some();
         }
-    }
+        wait
+    };
     state.broadcast_state();
 
     write_msg(io.get_mut(), &Msg::Offer { nonce, files: infos, urls: urls.to_vec() }).await?;
@@ -827,6 +855,14 @@ async fn send_files(
         Msg::Accept => {}
         Msg::Decline => return Ok(Outcome::Declined),
         _ => return Err(bad("unexpected answer")),
+    }
+    if let Some(confirmed) = confirmed {
+        tokio::select! {
+            () = confirmed.notified() => {}
+            () = tokio::time::sleep(CONFIRM_TIME) => return Err(io::Error::other("not_confirmed")),
+            // The receiver says nothing while it waits for files, so it gave up.
+            _ = io.fill_buf() => return Err(io::ErrorKind::UnexpectedEof.into()),
+        }
     }
 
     let mut sent = 0u64;

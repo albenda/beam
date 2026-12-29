@@ -93,7 +93,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "beam-engine"
-version = "3.1.1"
+version = "3.1.2"
 dependencies = [
  "dirs",
  "futures-util",
@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "beam-mobile"
-version = "3.1.1"
+version = "3.1.2"
 dependencies = [
  "beam-engine",
  "serde",
