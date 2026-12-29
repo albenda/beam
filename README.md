@@ -27,14 +27,15 @@ something was found in them. The code is open, GitHub builds every download from
 change is [scanned for known holes](https://github.com/albenda/beam/actions/workflows/security.yml).
 You can compare a download with `SHA256SUMS.txt` in the release, or [build it yourself](#build-it-yourself).
 
-The version without installation is not available right now. Please use
-[the Windows installer](https://github.com/albenda/beam/releases/latest/download/Beam-Windows-Setup.exe).
+There is also a single-file Windows program that needs no installation:
+[Beam-Windows-Portable.exe](https://github.com/albenda/beam/releases/latest/download/Beam-Windows-Portable.exe).
 
 ## How it works
 
 **Computer to computer.** Open Beam on both. They find each other. Click the other computer and choose
-files, or drag files or whole folders onto it. The first time, both screens show the same six digits:
-if they match, nobody is in between, and you can choose to trust that computer from now on.
+files, or drag files or whole folders onto it. The first time, both screens show six digits.
+If they match, nobody is in between: click **Yes, send**, and the files go. On the receiving computer you can also
+choose to trust the sender from now on.
 
 **Phone.** Click **Phone QR** and point the phone's camera at the code. A page opens in the phone's
 browser where you can send photos and files to the computer, and download what you put there for it.
