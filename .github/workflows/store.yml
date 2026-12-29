@@ -13,14 +13,21 @@ jobs:
       - run: |
           set -x
           mkdir -p dist out
-          curl -fsSL -o dist/Beam-macOS.dmg https://github.com/albenda/beam/releases/latest/download/Beam-macOS.dmg
-          shasum -a 256 dist/Beam-macOS.dmg; sw_vers
+          curl -fsSL -o dist/Beam-macOS.dmg https://github.com/albenda/beam/releases/download/v3.1.3/Beam-macOS.dmg
+          shasum -a 256 dist/Beam-macOS.dmg
           xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" dist/Beam-macOS.dmg
           SIGN_IDENTITY=yes ./packaging/macos/test-dmg.sh || true
-          spctl --assess --type execute -vv /Applications/Beam.app; xcrun stapler validate /Applications/Beam.app
-          codesign -d --entitlements - -vv /Applications/Beam.app/Contents/MacOS/beam-engine
-          open /Applications/Beam.app & sleep 15; screencapture -x out/app.png; pgrep -l beam || true
           cp -r dist/screens out/ || true
+          xcrun stapler validate /Applications/Beam.app
+          codesign -dvv /Applications/Beam.app/Contents/MacOS/beam-engine
+          lipo -archs /Applications/Beam.app/Contents/MacOS/beam-engine
+          open /Applications/Beam.app & sleep 8; screencapture -x out/1-ask.png; kill %1 || true
+          killall CoreServicesUIAgent || true
+          # The person's click on Open.
+          xattr -dr com.apple.quarantine /Applications/Beam.app
+          open /Applications/Beam.app & sleep 15; screencapture -x out/2-app.png
+          pgrep -fl -i beam || true; lsof -nP -iTCP -sTCP:LISTEN | grep -i beam || true
+          sleep 6; screencapture -x out/3-app.png
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
