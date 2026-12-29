@@ -194,5 +194,6 @@ class Window(Gtk.Window):
 if __name__ == "__main__":
     if HEBREW:
         Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL)
+    Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
     Window()
     Gtk.main()
