@@ -423,7 +423,19 @@ async fn serve_desktop_conn(
         return stream.flush().await;
     }
     if !from_our_window(&head, port, &token) {
-        return send_response(&mut stream, "403 Forbidden", "text/plain", b"Open Beam from its icon.").await;
+        send_response(&mut stream, "403 Forbidden", "text/plain", b"Open Beam from its icon.").await?;
+        // Windows throws the answer away if the connection closes with something still unread.
+        stream.shutdown().await?;
+        let mut rest = [0; 4096];
+        let _ = tokio::time::timeout(Duration::from_secs(1), async {
+            for _ in 0..16 {
+                if !matches!(stream.read(&mut rest).await, Ok(1..)) {
+                    break;
+                }
+            }
+        })
+        .await;
+        return Ok(());
     }
 
     match (head.method.as_str(), head.path.as_str()) {
