@@ -93,6 +93,7 @@ jobs:
           docker run --rm -v "$PWD/dist:/dist" fedora:latest sh -c "dnf install -y -q /dist/Beam-Linux-x86_64.rpm && $START"
           docker run --rm -v "$PWD/dist:/dist" opensuse/tumbleweed sh -c "zypper -nq --no-gpg-checks install --allow-unsigned-rpm /dist/Beam-Linux-x86_64.rpm && $START"
       - name: Build the installer and use it like a person, with pictures of each step
+        timeout-minutes: 6
         run: |
           ./packaging/linux/build-installer.sh
           sudo apt-get install -y -q xvfb xdotool imagemagick openbox python3-gi gir1.2-gtk-3.0 pkexec || sudo apt-get install -y -q xvfb xdotool imagemagick openbox python3-gi gir1.2-gtk-3.0 policykit-1

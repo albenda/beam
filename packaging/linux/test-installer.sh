@@ -19,11 +19,11 @@ mkdir -p ~/.local/share/beam ~/.local/bin
 touch ~/.local/share/beam/beam-app.py ~/.local/bin/beam-engine
 BEAM_LANG=he "$WORK/Beam-Linux/Install Beam" & sleep 3; shot 1-hebrew; pkill -f installer.py
 "$WORK/Beam-Linux/Install Beam" & sleep 3; shot 2-start
-xdotool search --name "Install Beam" windowactivate --sync key Return; sleep 1; shot 3-installing
+timeout 5 xdotool key Return; sleep 1; shot 3-installing
 for _ in $(seq 60); do dpkg -s beam > /dev/null 2>&1 && ! pgrep -f beam-install > /dev/null && break; sleep 2; done
 sleep 2; shot 4-installed
 dpkg -s beam | grep -q "^Status: install ok installed"
 [[ ! -e ~/.local/bin/beam-engine && ! -e ~/.local/share/beam ]]
-xdotool search --name "Install Beam" windowactivate --sync key Return; sleep 12; shot 5-beam
+timeout 5 xdotool key Return; sleep 12; shot 5-beam
 pgrep -x beam-engine > /dev/null
 pkill -f /usr/bin/beam || true
