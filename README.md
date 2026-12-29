@@ -33,8 +33,9 @@ There is also a single-file Windows program that needs no installation:
 ## How it works
 
 **Computer to computer.** Open Beam on both. They find each other. Click the other computer and choose
-files, or drag files or whole folders onto it. The first time, both screens show the same six digits:
-if they match, nobody is in between, and you can choose to trust that computer from now on.
+files, or drag files or whole folders onto it. The first time, both screens show six digits.
+If they match, nobody is in between: click **Yes, send**, and the files go. On the receiving computer you can also
+choose to trust the sender from now on.
 
 **Phone.** Click **Phone QR** and point the phone's camera at the code. A page opens in the phone's
 browser where you can send photos and files to the computer, and download what you put there for it.
