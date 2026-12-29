@@ -25,13 +25,20 @@ def _resolve_beam_root() -> Path:
     here = Path(__file__).resolve().parent
     if (here / "assets").is_dir():
         return here
-    for candidate in (Path.home() / ".local/share/beam", Path("/usr/share/beam")):
+    homes = [Path.home() / ".local/share/beam", Path("/usr/share/beam")]
+    if here == Path("/usr/bin"):
+        homes.reverse()
+    for candidate in homes:
         if (candidate / "assets").is_dir():
             return candidate
     return here
 
 
 def _resolve_engine_bin() -> Path:
+    # The installed package uses its own engine, even if an older Beam is still in the home folder.
+    installed = Path("/usr/bin/beam-engine")
+    if Path(__file__).resolve().parent == installed.parent and installed.is_file():
+        return installed
     for candidate in (
         Path.home() / ".local/bin/beam-engine",
         Path("/usr/bin/beam-engine"),

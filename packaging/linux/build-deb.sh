@@ -126,8 +126,14 @@ EOF
 chmod 755 "${STAGE}/DEBIAN/prerm"
 
 mkdir -p "${STAGE}/usr/share/doc/beam"
+printf 'beam (%s) stable; urgency=medium\n\n  * What is new: https://github.com/albenda/beam/releases/tag/v%s\n\n -- Alon Bendavid <81591227+albenda@users.noreply.github.com>  %s\n' \
+  "${VERSION}" "${VERSION}" "$(date -uR)" | gzip -9n > "${STAGE}/usr/share/doc/beam/changelog.gz"
 cp "${REPO_DIR}/LICENSE" "${STAGE}/usr/share/doc/beam/copyright"
 cp "${REPO_DIR}/THIRD_PARTY_NOTICES.md" "${STAGE}/usr/share/doc/beam/"
+
+strip --strip-unneeded "${STAGE}/usr/bin/beam-engine" "${STAGE}/usr/lib/owly/owlyd"
+# The software centers show this size, and count the progress by it.
+sed -i "/^Architecture:/a Installed-Size: $(du -k --apparent-size -s "${STAGE}" | cut -f1)" "${STAGE}/DEBIAN/control"
 
 dpkg-deb --build --root-owner-group "${STAGE}" "${OUT}"
 rm -rf "${STAGE}"
