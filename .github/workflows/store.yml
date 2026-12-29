@@ -12,22 +12,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: |
           set -x
-          mkdir -p dist out
-          curl -fsSL -o dist/Beam-macOS.dmg https://github.com/albenda/beam/releases/download/v3.1.3/Beam-macOS.dmg
-          shasum -a 256 dist/Beam-macOS.dmg
-          xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" dist/Beam-macOS.dmg
-          SIGN_IDENTITY=yes ./packaging/macos/test-dmg.sh || true
+          mkdir -p dist out; R=https://github.com/albenda/beam/releases/download
+          curl -fsSL -o old.dmg $R/v3.1.2/Beam-macOS.dmg; curl -fsSL -o new.dmg $R/v3.1.3/Beam-macOS.dmg; curl -fsSL -o unsigned.dmg $R/v3.1.1/Beam-macOS.dmg
+          put() { mkdir -p m; hdiutil attach -quiet -nobrowse -mountpoint m $1; rm -rf /Applications/Beam.app; ditto m/Beam.app /Applications/Beam.app; hdiutil detach -quiet m; }
+          state() { find ~/Library ~/.config ~/.local -ipath '*beam*' -type f 2>/dev/null | grep -v Caches | xargs shasum | sort -k2; }
+          put old.dmg; open /Applications/Beam.app; sleep 10; screencapture -x out/1-old.png; pgrep -fl beam; lsof -nP -iTCP -sTCP:LISTEN | grep -i beam; state | tee before
+          osascript -e 'quit app "Beam"' & sleep 4; pkill -x Beam; pkill beam-engine; sleep 1
+          put new.dmg; open /Applications/Beam.app; sleep 10; screencapture -x out/2-new.png; pgrep -fl beam; lsof -nP -iTCP -sTCP:LISTEN | grep -i beam; state | tee after
+          diff before after && echo SAME-STATE
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" /Applications/Beam.app/Contents/Info.plist
+          ./packaging/macos/replace-app.sh unsigned.dmg /Applications/Beam.app dist/Beam-macOS.dmg && echo REPLACED; ls -l dist new.dmg
+          pkill -x Beam; pkill beam-engine
+          SIGN_IDENTITY=yes ./packaging/macos/test-dmg.sh && echo GOOD-DMG
           cp -r dist/screens out/ || true
-          xcrun stapler validate /Applications/Beam.app
-          codesign -dvv /Applications/Beam.app/Contents/MacOS/beam-engine
-          lipo -archs /Applications/Beam.app/Contents/MacOS/beam-engine
-          open /Applications/Beam.app & sleep 8; screencapture -x out/1-ask.png; kill %1 || true
-          killall CoreServicesUIAgent || true
-          # The person's click on Open.
-          xattr -dr com.apple.quarantine /Applications/Beam.app
-          open /Applications/Beam.app & sleep 15; screencapture -x out/2-app.png
-          pgrep -fl -i beam || true; lsof -nP -iTCP -sTCP:LISTEN | grep -i beam || true
-          sleep 6; screencapture -x out/3-app.png
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
