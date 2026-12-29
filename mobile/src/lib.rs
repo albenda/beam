@@ -40,6 +40,8 @@ enum Command {
     },
     Answer { id: String, accept: bool, #[serde(default)] trust: bool },
     Cancel { id: String },
+    /// The person compared the six digits while sending, and they match.
+    Confirm { id: String },
     Trust { key: String, name: String, trusted: bool },
     Settings {
         name: Option<String>,
@@ -146,6 +148,7 @@ fn run(engine: &Engine, command: Command) -> Result<(), String> {
             state.answer(&id, accept, trust).then_some(()).ok_or("prompt_gone")?;
         }
         Command::Cancel { id } => state.cancel(&id).then_some(()).ok_or("transfer_gone")?,
+        Command::Confirm { id } => state.confirm_send(&id).then_some(()).ok_or("transfer_gone")?,
         Command::Trust { key, name, trusted } => {
             state.trust_device(&key, &name, trusted).then_some(()).ok_or("cannot_trust")?;
         }

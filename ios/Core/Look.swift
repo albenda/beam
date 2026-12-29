@@ -13,6 +13,7 @@ enum Words {
         case "unreachable": String(localized: "Could not reach that device. Check its firewall")
         case "interrupted": String(localized: "The connection was cut")
         case "disk_full": String(localized: "There is no room left")
+        case "not_confirmed": String(localized: "The codes were not compared in time. Nothing was sent")
         case "wrong_device": String(localized: "Another device answered in its place. Nothing was sent")
         case "file_changed": String(localized: "The file changed while it was being sent")
         case "transfer_gone": String(localized: "That transfer already ended")
@@ -193,13 +194,18 @@ struct TransferCard: View {
                     Button("Open") { open(transfer) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
                 }
             }
-            if let code = transfer.code, transfer.status == "asking", !transfer.incoming {
+            if let code = transfer.code, transfer.incoming ? transfer.status == "transferring" : transfer.status == "asking" {
                 HStack {
                     Text("Same code on the other screen?").font(.footnote)
                     Spacer()
                     Text(verbatim: Words.code(code)).font(.title2.weight(.semibold)).monospacedDigit().environment(\.layoutDirection, .leftToRight)
                 }
                 .padding(.top, 2)
+                if transfer.needsConfirm {
+                    Button { engine.confirm(transfer) } label: { Text("Yes, send").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        .accessibilityIdentifier("confirm")
+                }
             } else {
                 ProgressView(value: transfer.fraction).tint(transfer.status == "completed" ? Color.good : .accentColor)
             }

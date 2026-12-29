@@ -73,6 +73,10 @@ enum UiAction {
     CancelTransfer {
         id: String,
     },
+    /// The person compared the six digits while sending, and they match.
+    ConfirmSend {
+        id: String,
+    },
     RenewTurbo,
     Quit,
     OpenPath {
@@ -87,8 +91,7 @@ enum UiAction {
 pub async fn start_servers(
     state: SharedState,
     airdrop: AirDropHandle,
-    ui_dir: PathBuf,
-    assets_dir: PathBuf,
+    root: Option<PathBuf>,
     ui_listener: TcpListener,
     turbo_port: u16,
     shutdown: tokio::sync::watch::Receiver<bool>,
@@ -106,8 +109,7 @@ pub async fn start_servers(
 
     let st1 = state.clone();
     let ad1 = airdrop.clone();
-    let ui_dir1 = ui_dir.clone();
-    let assets1 = assets_dir.clone();
+    let root1 = root.clone();
     let mut stop1 = shutdown.clone();
     tokio::spawn(async move {
         loop {
@@ -117,10 +119,9 @@ pub async fn start_servers(
                     if let Ok((stream, _)) = res {
                         let st = st1.clone();
                         let ad = ad1.clone();
-                        let ud = ui_dir1.clone();
-                        let asd = assets1.clone();
+                        let root = root1.clone();
                         tokio::spawn(async move {
-                            let _ = serve_desktop_conn(stream, actual_ui_port, st, ad, ud, asd).await;
+                            let _ = serve_desktop_conn(stream, actual_ui_port, st, ad, root).await;
                         });
                     }
                 }
@@ -129,8 +130,6 @@ pub async fn start_servers(
     });
 
     let st2 = state.clone();
-    let ui_dir2 = ui_dir;
-    let assets2 = assets_dir;
     let mut stop2 = shutdown;
     tokio::spawn(async move {
         loop {
@@ -139,10 +138,9 @@ pub async fn start_servers(
                 res = turbo_listener.accept() => {
                     if let Ok((stream, peer_addr)) = res {
                         let st = st2.clone();
-                        let ud = ui_dir2.clone();
-                        let asd = assets2.clone();
+                        let root = root.clone();
                         tokio::spawn(async move {
-                            let _ = serve_turbo_conn(stream, peer_addr, st, ud, asd).await;
+                            let _ = serve_turbo_conn(stream, peer_addr, st, root).await;
                         });
                     }
                 }
@@ -327,6 +325,16 @@ async fn save_body(
     out.finish().await
 }
 
+/// One of the window's own files: from `root` if there is one, else the copy built in.
+async fn asset(root: &Option<PathBuf>, name: &str, built_in: &[u8]) -> Vec<u8> {
+    if let Some(root) = root
+        && let Ok(bytes) = tokio::fs::read(root.join(name)).await
+    {
+        return bytes;
+    }
+    built_in.to_vec()
+}
+
 /// Sends one of our two pages. Only the page's own script, marked with a fresh random
 /// number, may run: a name from the network can never become code.
 async fn send_page(stream: &mut TcpStream, html: &[u8], extra: &str) -> io::Result<()> {
@@ -394,8 +402,7 @@ async fn serve_desktop_conn(
     port: u16,
     state: SharedState,
     airdrop: AirDropHandle,
-    ui_dir: PathBuf,
-    assets_dir: PathBuf,
+    root: Option<PathBuf>,
 ) -> io::Result<()> {
     let _ = stream.set_nodelay(true);
     let head = read_http_head(&mut stream).await?;
@@ -421,21 +428,15 @@ async fn serve_desktop_conn(
 
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/") | ("GET", "/index.html") => {
-            let html = tokio::fs::read(ui_dir.join("desktop.html"))
-                .await
-                .unwrap_or_else(|_| embedded_assets::DESKTOP_HTML.to_vec());
+            let html = asset(&root, "ui/desktop.html", embedded_assets::DESKTOP_HTML).await;
             send_page(&mut stream, &html, "").await
         }
         ("GET", "/assets/beam.svg") => {
-            let svg = tokio::fs::read(assets_dir.join("beam.svg"))
-                .await
-                .unwrap_or_else(|_| embedded_assets::BEAM_SVG.to_vec());
+            let svg = asset(&root, "assets/beam.svg", embedded_assets::BEAM_SVG).await;
             send_response(&mut stream, "200 OK", "image/svg+xml", &svg).await
         }
         ("GET", "/assets/qrcode.min.js") => {
-            let js = tokio::fs::read(assets_dir.join("qrcode.min.js"))
-                .await
-                .unwrap_or_else(|_| embedded_assets::QRCODE_JS.to_vec());
+            let js = asset(&root, "assets/qrcode.min.js", embedded_assets::QRCODE_JS).await;
             send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js).await
         }
         ("GET", p) if p.starts_with("/assets/devices/") => {
@@ -443,16 +444,9 @@ async fn serve_desktop_conn(
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("");
-            let full = assets_dir.join("devices").join(fname);
-            if let Ok(bytes) = tokio::fs::read(&full).await {
-                let ct = if fname.ends_with(".svg") {
-                    "image/svg+xml"
-                } else {
-                    "image/png"
-                };
+            if let Some((ct, bytes)) = embedded_assets::get_device_asset(fname) {
+                let bytes = asset(&root, &format!("assets/devices/{fname}"), bytes).await;
                 send_response(&mut stream, "200 OK", ct, &bytes).await
-            } else if let Some((ct, bytes)) = embedded_assets::get_device_asset(fname) {
-                send_response(&mut stream, "200 OK", ct, bytes).await
             } else {
                 send_response(&mut stream, "404 Not Found", "text/plain", b"Not Found").await
             }
@@ -673,6 +667,9 @@ async fn handle_action(
         UiAction::CancelTransfer { id } => {
             if state.cancel(&id) { Ok("ok".into()) } else { Err("transfer_gone".into()) }
         }
+        UiAction::ConfirmSend { id } => {
+            if state.confirm_send(&id) { Ok("ok".into()) } else { Err("transfer_gone".into()) }
+        }
         UiAction::RenewTurbo => {
             state.renew_turbo();
             Ok("ok".into())
@@ -749,7 +746,9 @@ fn reveal_in_file_manager(path: &Path) {
     {
         use std::os::windows::process::CommandExt;
         // Explorer wants the quotes around the path alone. A Windows path can't hold one.
-        let _ = std::process::Command::new("explorer.exe")
+        // By its full path: Windows would first look beside Beam, where received files may be.
+        let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        let _ = std::process::Command::new(Path::new(&windows).join("explorer.exe"))
             .raw_arg(format!("/select,\"{}\"", path.display()))
             .spawn();
     }
@@ -780,16 +779,13 @@ async fn serve_turbo_conn(
     mut stream: TcpStream,
     peer_addr: SocketAddr,
     state: SharedState,
-    ui_dir: PathBuf,
-    assets_dir: PathBuf,
+    root: Option<PathBuf>,
 ) -> io::Result<()> {
     let _ = stream.set_nodelay(true);
     let head = read_http_head(&mut stream).await?;
 
     if head.path == "/assets/beam.svg" {
-        let svg = tokio::fs::read(assets_dir.join("beam.svg"))
-            .await
-            .unwrap_or_else(|_| embedded_assets::BEAM_SVG.to_vec());
+        let svg = asset(&root, "assets/beam.svg", embedded_assets::BEAM_SVG).await;
         return send_response(&mut stream, "200 OK", "image/svg+xml", &svg).await;
     }
 
@@ -821,9 +817,7 @@ async fn serve_turbo_conn(
 
     match (head.method.as_str(), sub) {
         ("GET", "") | ("GET", "/") => {
-            let html = tokio::fs::read(ui_dir.join("mobile.html"))
-                .await
-                .unwrap_or_else(|_| embedded_assets::MOBILE_HTML.to_vec());
+            let html = asset(&root, "ui/mobile.html", embedded_assets::MOBILE_HTML).await;
             send_page(&mut stream, &html, "").await
         }
         ("GET", "/staged") => {
@@ -927,6 +921,7 @@ async fn serve_turbo_conn(
                         urls: Vec::new(),
                         error: None,
                         code: None,
+                        needs_confirm: false,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),

@@ -28,6 +28,8 @@ struct Transfer: Decodable, Identifiable, Equatable {
     let urls: [String]
     let error: String?
     let code: String?
+    /// Nothing is sent before the person says that both screens show `code`.
+    let needsConfirm: Bool
 
     var isRunning: Bool { status == "asking" || status == "transferring" }
     var incoming: Bool { direction == "receive" }
@@ -191,6 +193,7 @@ final class Engine {
     }
 
     func cancel(_ transfer: Transfer) { call(["do": "cancel", "id": transfer.id]) }
+    func confirm(_ transfer: Transfer) { call(["do": "confirm", "id": transfer.id]) }
     func trust(_ device: Device, _ on: Bool) {
         call(["do": "trust", "key": device.id, "name": device.name, "trusted": on])
     }

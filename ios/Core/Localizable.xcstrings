@@ -261,6 +261,26 @@
     }
    }
   },
+  "Yes, send": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "כן, לשלוח"
+     }
+    }
+   }
+  },
+  "The codes were not compared in time. Nothing was sent": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "הקודים לא הושוו בזמן. שום דבר לא נשלח"
+     }
+    }
+   }
+  },
   "Same code on the other screen?": {
    "localizations": {
     "he": {
