@@ -61,7 +61,12 @@ jobs:
             -destination "generic/platform=iOS Simulator" ARCHS=arm64 -quiet
       - name: Send both ways between the app and a computer
         timeout-minutes: 25
-        run: for device in iphone ipad; do for l in en he; do ios/test.sh $l $device; done; done
+        # One simulator at a time: a second one left open slows the first until the test gives up.
+        run: |
+          for device in iphone ipad; do
+            for l in en he; do ios/test.sh $l $device; done
+            xcrun simctl shutdown "$(ios/phone.sh print $device)"
+          done
       - name: Build for a real iPhone, unsigned
         working-directory: ios
         run: |

@@ -39,6 +39,9 @@ TEST_RUNNER_SHOTS="$SHOTS" TEST_RUNNER_LANGUAGE="$LANGUAGE" xcodebuild test-with
   -parallel-testing-enabled NO -resultBundlePath "$DIR/result.xcresult" -quiet || {
     xcrun xcresulttool get test-results tests --path "$DIR/result.xcresult" | grep '"name"' || true
     cat "$DIR"/*/log "$DIR/computer.log"
+    uptime
+    # What the app was doing, kept with the pictures.
+    xcrun simctl spawn "$PHONE" log show --last 6m --style compact --predicate 'process == "Beam"' > "$SHOTS/app.log" 2>&1 || true
     for d in "$DIR/Studio PC" "$DIR/MacBook Pro"; do python3 computer.py "$d" || true; done
     exit 1
   }
