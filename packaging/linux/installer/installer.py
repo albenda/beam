@@ -25,6 +25,8 @@ T = {
     "update": ("Update", "לעדכן"),
     "note": ("Your computer will ask for your password.", "המחשב יבקש את הסיסמה שלכם."),
     "wait": ("Installing…", "מתקינים…"),
+    "queue": ("The computer is finishing another installation. Beam is next.",
+              "המחשב מסיים התקנה אחרת. Beam הבא בתור."),
     "done": ("Beam is installed", "Beam מותקן"),
     "find": ("From now on it is with your other apps.", "מעכשיו הוא נמצא עם שאר התוכנות."),
     "open": ("Open Beam", "לפתוח את Beam"),
@@ -164,12 +166,17 @@ class Window(Gtk.Window):
         threading.Thread(target=self.install, daemon=True).start()
 
     def install(self):
-        run = subprocess.run(["pkexec", "/bin/sh", "-c", ROOT, "beam-install", *self.how],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, errors="replace")
-        if run.returncode == 0:
+        run = subprocess.Popen(["pkexec", "/bin/sh", "-c", ROOT, "beam-install", *self.how],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, errors="replace")
+        output = ""
+        for line in run.stdout:
+            output += line
+            GLib.idle_add(self.text.set_text, t("queue") if "Waiting for" in line else "")
+        code = run.wait()
+        if code == 0:
             remove_home_copy()
-        GLib.idle_add(self.ended, run.returncode, run.stdout)
+        GLib.idle_add(self.ended, code, output)
 
     def ended(self, code, output):
         self.busy = False
