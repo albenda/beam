@@ -66,9 +66,5 @@ done
 xcrun stapler validate "$READY"
 spctl --assess --type execute -v "$READY"
 
-python3 -m venv "$WORK/python"
-"$WORK/python/bin/pip" install -q dmgbuild==1.6.7
-rm -f dist/Beam-macOS.dmg
-"$WORK/python/bin/dmgbuild" -s packaging/macos/dmg/settings.py -D app="$READY" \
-  -D picture="packaging/macos/dmg/signed.png" Beam dist/Beam-macOS.dmg
+packaging/macos/replace-app.sh "$SOURCE" "$READY" dist/Beam-macOS.dmg
 shasum -a 256 dist/Beam-macOS.dmg
