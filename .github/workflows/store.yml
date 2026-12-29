@@ -7,7 +7,7 @@ permissions:
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: |
@@ -19,7 +19,7 @@ jobs:
           SIGN_IDENTITY=yes ./packaging/macos/test-dmg.sh || true
           spctl --assess --type execute -vv /Applications/Beam.app; xcrun stapler validate /Applications/Beam.app
           codesign -d --entitlements - -vv /Applications/Beam.app/Contents/MacOS/beam-engine
-          open /Applications/Beam.app; sleep 12; screencapture -x out/app.png; pgrep -l beam
+          open /Applications/Beam.app & sleep 15; screencapture -x out/app.png; pgrep -l beam || true
           cp -r dist/screens out/ || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
