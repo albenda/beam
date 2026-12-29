@@ -92,6 +92,17 @@ jobs:
           START='beam-engine --version && python3 -c "import gi; gi.require_version(\"Gtk\", \"3.0\"); gi.require_version(\"WebKit2\", \"4.1\"); from gi.repository import WebKit2"'
           docker run --rm -v "$PWD/dist:/dist" fedora:latest sh -c "dnf install -y -q /dist/Beam-Linux-x86_64.rpm && $START"
           docker run --rm -v "$PWD/dist:/dist" opensuse/tumbleweed sh -c "zypper -nq --no-gpg-checks install --allow-unsigned-rpm /dist/Beam-Linux-x86_64.rpm && $START"
+      - name: Build the installer and use it like a person, with pictures of each step
+        run: |
+          ./packaging/linux/build-installer.sh
+          sudo apt-get install -y -q xvfb xdotool imagemagick openbox python3-gi gir1.2-gtk-3.0 pkexec || sudo apt-get install -y -q xvfb xdotool imagemagick openbox python3-gi gir1.2-gtk-3.0 policykit-1
+          xvfb-run -a -s "-screen 0 1000x700x24" ./packaging/linux/test-installer.sh
+          sudo apt-get remove -y -q beam
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: linux-screens
+          path: dist/screens
       - name: Install the package and start it
         run: |
           sudo apt-get update
@@ -110,6 +121,7 @@ jobs:
           name: linux
           if-no-files-found: error
           path: |
+            dist/Beam-Linux.tar.gz
             dist/Beam-Linux-x86_64.deb
             dist/Beam-Linux-x86_64.rpm
             dist/Beam-Linux-x86_64.tar.gz
@@ -127,6 +139,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/beam-engine.exe dist/Beam-Windows-Portable.exe
+          # A new Windows may not have Microsoft's C library, so nothing may ask for it.
+          if (Select-String -Path dist/Beam-Windows-Portable.exe -Pattern 'VCRUNTIME140' -Quiet) { throw "The program needs VCRUNTIME140.dll" }
           $Version = (Select-String -Path engine/Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
           $Iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $Iscc)) { choco install innosetup --no-progress -y }
