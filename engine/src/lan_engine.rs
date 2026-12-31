@@ -9,7 +9,7 @@
 //! hello  {name, commit}        ->
 //!                              <-     welcome {nonce, text}
 //! offer  {nonce, files | urls | text}  ->    (both screens can now show the same 6 digits)
-//!                              <-     accept | decline
+//!                              <-     accept | decline {why}
 //!         (the person who sends says that the digits match, unless they did so before)
 //! bytes, back to back          ->
 //!                              <-     done
@@ -130,7 +130,12 @@ enum Msg {
         text: Option<u64>,
     },
     Accept,
-    Decline,
+    Decline {
+        /// Why, when it wasn't the person who said no: `no_room` or `nobody_there`. Older
+        /// versions neither send it nor mind it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<String>,
+    },
     Done,
 }
 
@@ -443,6 +448,7 @@ fn note_beacon(state: &SharedState, b: Beacon, from: SocketAddr) -> bool {
         key.clone(),
         PeerEndpoint {
             trusted,
+            compared: false,
             device_kind: match b.kind.as_str() {
                 "mac" | "macbook" | "iphone" | "ipad" => b.kind.clone(),
                 _ => classify_device(&name, "").into(),
@@ -561,6 +567,8 @@ fn error_code(e: &io::Error) -> String {
         | io::ErrorKind::ConnectionReset
         | io::ErrorKind::ConnectionAborted
         | io::ErrorKind::BrokenPipe => "interrupted",
+        // Its details may quote the other computer, so they stay out of windows and terminals.
+        io::ErrorKind::InvalidData => "bad_answer",
         _ => return e.to_string(),
     }
     .into()
@@ -698,10 +706,10 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
                 answer = Some(rx);
             }
         }
-        (auto, trusted, refused, answer, s.download_dir.clone())
+        (auto, trusted, refused, answer, s.save_dir())
     };
     if refused {
-        write_msg(io.get_mut(), &Msg::Decline).await?;
+        write_msg(io.get_mut(), &Msg::Decline { why: None }).await?;
         return io.get_mut().shutdown().await;
     }
 
@@ -718,19 +726,26 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
     }
     if let Some(answer) = answer {
         let accepted = tokio::select! {
-            a = answer => a.unwrap_or(false),
-            _ = tokio::time::sleep(PROMPT_TIME) => false,
+            a = answer => Some(a.unwrap_or(false)),
+            _ = tokio::time::sleep(PROMPT_TIME) => None,
             // The sender says nothing while we decide, so anything here means it gave up.
             _ = io.fill_buf() => {
                 state.end_transfer(&tid, "failed", Some("withdrawn".into()));
                 return Ok(());
             }
         };
-        if !accepted {
+        if accepted != Some(true) {
             state.end_transfer(&tid, "declined", None);
-            write_msg(io.get_mut(), &Msg::Decline).await?;
+            let why = accepted.is_none().then(|| "nobody_there".to_string());
+            write_msg(io.get_mut(), &Msg::Decline { why }).await?;
             return io.get_mut().shutdown().await;
         }
+    }
+    // Better to hear it now than after an hour of copying.
+    if text.is_none() && files::free_space(&dir).is_some_and(|free| free < total) {
+        state.end_transfer(&tid, "failed", Some("disk_full".into()));
+        write_msg(io.get_mut(), &Msg::Decline { why: Some("no_room".into()) }).await?;
+        return io.get_mut().shutdown().await;
     }
 
     // The sender may still be comparing: keep the digits up until the first bytes arrive.
@@ -911,6 +926,7 @@ fn new_transfer(
         error: None,
         code: None,
         needs_confirm: false,
+        can_retry: false,
         started_ms: now_ms(),
         updated_ms: now_ms(),
         started_at: Instant::now(),
@@ -1085,7 +1101,7 @@ async fn send_files(
         let mut guard = state.lock();
         let s = &mut *guard;
         let key = format!("lan:{expected_id}");
-        let known = s.contacts.contains_key(&key) || s.confirmed.get(&key).is_some_and(|n| n == peer_name);
+        let known = s.is_known(&key, peer_name);
         let wait = (!known && urls.is_empty()).then(|| Arc::new(Notify::new()));
         if let Some(w) = &wait {
             s.confirms.insert(tid.into(), w.clone());
@@ -1102,7 +1118,11 @@ async fn send_files(
     write_msg(io.get_mut(), &Msg::Offer { nonce, files: infos, urls: urls.to_vec(), text: text_size }).await?;
     match read_msg(&mut io, PROMPT_TIME + HANDSHAKE_TIME).await? {
         Msg::Accept => {}
-        Msg::Decline => return Ok(Outcome::Declined),
+        Msg::Decline { why } => match why.as_deref() {
+            Some("no_room") => return Err(io::Error::other("no_room")),
+            Some("nobody_there") => return Err(io::Error::other("nobody_there")),
+            _ => return Ok(Outcome::Declined),
+        },
         _ => return Err(bad("unexpected answer")),
     }
     if let Some(confirmed) = confirmed {
@@ -1201,6 +1221,16 @@ mod tests {
         // And an offer without a text looks to an older Beam as it always did.
         let offer = Msg::Offer { nonce: "n".into(), files: vec![], urls: vec![], text: None };
         assert_eq!(serde_json::to_string(&offer).unwrap(), r#"{"t":"offer","nonce":"n","files":[],"urls":[]}"#);
+        // The same for an answer without a reason, in both directions.
+        assert_eq!(serde_json::to_string(&Msg::Decline { why: None }).unwrap(), r#"{"t":"decline"}"#);
+        assert!(matches!(serde_json::from_str(r#"{"t":"decline"}"#).unwrap(), Msg::Decline { why: None }));
+    }
+
+    #[tokio::test]
+    async fn an_answer_is_never_quoted() {
+        let evil = b"{\"t\":\"\\u001b]0;gotcha\\u0007\"}\n";
+        let Err(e) = read_msg(&mut BufReader::new(&evil[..]), Duration::from_secs(5)).await else { panic!() };
+        assert_eq!(error_code(&e), "bad_answer");
     }
 
     #[tokio::test]

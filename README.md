@@ -123,7 +123,8 @@ once in Terminal on that Mac. We have not confirmed it with a real Mac yet, so p
 - **Linux with a firewall.** Beam uses TCP 28005 (phones) and TCP and UDP 47820 (computers):
   `sudo ufw allow 28005/tcp && sudo ufw allow 47820`. For Apple's AirDrop, also TCP 8771.
 
-Files are saved in Downloads and never replace a file that is already there. Closing the window leaves
+Files are saved in Downloads, or in another folder that you choose in **Settings**, and never replace a file that is
+already there. What did not arrive can be sent again with **Try again**. Closing the window leaves
 Beam running so that it can receive; **Quit Beam** stops it.
 
 ## Build it yourself

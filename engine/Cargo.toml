@@ -17,6 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 dirs = "6"
+fs4 = "1"
 getrandom = "0.3"
 if-addrs = { version = "0.15", features = ["link-local"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }

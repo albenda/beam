@@ -52,6 +52,9 @@ pub struct SavedConfig {
     /// Computers that were added by address, because this network hides them from each other.
     #[serde(default)]
     pub addresses: Vec<String>,
+    /// The folder for received files, if it isn't the usual Downloads.
+    #[serde(default)]
+    pub save_dir: Option<PathBuf>,
 }
 
 /// A text as the lists on screen show it. The whole of it is in [`InnerState::texts`].
@@ -125,6 +128,8 @@ pub struct PeerEndpoint {
     pub device_kind: String,
     pub transport: String, // "airdrop" | "lan"
     pub trusted: bool,
+    /// The digits were compared with it before, so nothing waits for that again.
+    pub compared: bool,
     pub last_seen_ms: u64,
     #[serde(skip)]
     pub last_seen: Instant,
@@ -169,6 +174,8 @@ pub struct TransferView {
     pub code: Option<String>,
     /// Sending: nothing leaves before the person says that both screens show `code`.
     pub needs_confirm: bool,
+    /// It did not arrive, and can be sent again as it was.
+    pub can_retry: bool,
     pub started_ms: u64,
     pub updated_ms: u64,
     #[serde(skip)]
@@ -243,7 +250,12 @@ pub struct MeView {
     pub language: String,
     pub platform: String,
     pub kind: String,
+    /// Where received files go now.
     pub download_dir: String,
+    /// Whether that is a folder the person chose, not the usual Downloads.
+    pub own_folder: bool,
+    /// The chosen folder, while it isn't there: a disk that was unplugged, for example.
+    pub missing_folder: Option<String>,
     pub lan_ip: String,
     pub turbo_url: String,
     pub turbo_port: u16,
@@ -267,15 +279,19 @@ pub struct InnerState {
     pub language: String,
     pub contacts: HashMap<String, String>,
     pub confirmed: HashMap<String, String>,
+    /// The usual place for received files. See `save_dir`.
     pub download_dir: PathBuf,
+    /// Another place that the person chose.
+    pub chosen_dir: Option<PathBuf>,
     pub lan_ip: String,
     pub turbo_port: u16,
     pub lan_port: u16,
     pub turbo_token: String,
     /// The secret that the app window shows to use the local API.
     pub ui_token: String,
-    /// When a window or a command last asked for something.
+    /// When a window or a command last asked for something, and how many still wait for an answer.
     pub last_request: Instant,
+    pub open_requests: usize,
     /// When a phone last used the QR link.
     pub turbo_used: Instant,
     pub cancels: HashMap<String, Arc<Notify>>,
@@ -291,6 +307,8 @@ pub struct InnerState {
     pub goodbyes: Vec<SocketAddr>,
     /// Whole texts that were sent or received, by transfer.
     pub texts: HashMap<String, String>,
+    /// What each transfer on screen was asked to send, to do it again if it fails.
+    pub parcels: HashMap<String, Parcel>,
     pub incoming: HashMap<String, PendingIncoming>,
     pub transfers: Vec<TransferView>,
     pub history: Vec<HistoryEntry>,
@@ -312,7 +330,26 @@ impl InnerState {
     }
 }
 
+/// What to send, and to whom.
+#[derive(Debug, Clone)]
+pub struct Parcel {
+    pub peer_id: String,
+    pub paths: Vec<PathBuf>,
+    pub urls: Vec<String>,
+    pub text: Option<String>,
+}
+
 impl InnerState {
+    /// Where received files go: the folder the person chose, or Downloads while it isn't there.
+    pub fn save_dir(&self) -> PathBuf {
+        self.chosen_dir.as_ref().filter(|d| d.is_dir()).unwrap_or(&self.download_dir).clone()
+    }
+
+    /// Whether nothing has to be compared before sending to this device.
+    pub fn is_known(&self, id: &str, name: &str) -> bool {
+        self.contacts.contains_key(id) || self.confirmed.get(id).is_some_and(|n| n == name)
+    }
+
     /// The computer that answers at one of these places.
     pub fn answers_at(&self, places: &[SocketAddr]) -> Option<&PeerEndpoint> {
         self.peers.values().find(|p| p.heard_from.is_some_and(|a| places.contains(&a)))
@@ -322,6 +359,7 @@ impl InnerState {
     fn drop_unused_texts(&mut self) {
         let (history, transfers) = (&self.history, &self.transfers);
         self.texts.retain(|id, _| history.iter().any(|h| h.id == *id) || transfers.iter().any(|t| t.id == *id));
+        self.parcels.retain(|id, _| transfers.iter().any(|t| t.id == *id));
     }
 
     /// Which picture to show for a computer: what it said it is, or a guess from its name.
@@ -655,12 +693,14 @@ impl SharedState {
                 confirmed: cfg.confirmed,
                 confirms: HashMap::new(),
                 download_dir,
+                chosen_dir: cfg.save_dir.filter(|d| d.is_absolute()),
                 lan_ip,
                 turbo_port,
                 lan_port: 0,
                 turbo_token: random_hex(16),
                 ui_token: random_hex(32),
                 last_request: Instant::now(),
+                open_requests: 0,
                 turbo_used: Instant::now(),
                 cancels: HashMap::new(),
                 radio: RadioStatus { state: "none", ..RadioStatus::default() },
@@ -671,6 +711,7 @@ impl SharedState {
                 address_book: HashMap::new(),
                 goodbyes: Vec::new(),
                 texts: HashMap::new(),
+                parcels: HashMap::new(),
                 incoming: HashMap::new(),
                 transfers: Vec::new(),
                 history,
@@ -713,6 +754,7 @@ impl SharedState {
                     device_kind: kind.into(),
                     transport: transport.into(),
                     trusted,
+                    compared: trusted,
                     last_seen_ms: now_ms(),
                     last_seen: Instant::now() + std::time::Duration::from_secs(3600),
                     airdrop_addr: None,
@@ -746,6 +788,7 @@ impl SharedState {
             error: None,
             code: Some("402719".into()),
             needs_confirm: true,
+            can_retry: false,
             started_ms: now_ms(),
             updated_ms: now_ms(),
             started_at: Instant::now(),
@@ -767,6 +810,7 @@ impl SharedState {
                 language: Some(s.language.clone()),
                 airdrop: s.airdrop,
                 addresses: s.addresses.clone(),
+                save_dir: s.chosen_dir.clone(),
             }
         };
         if let Ok(json) = serde_json::to_string_pretty(&cfg) {
@@ -793,10 +837,12 @@ impl SharedState {
         s.transfers.retain(|t| {
             // A text waits to be copied, by someone who may still be at the other computer.
             let to_copy = t.text.is_some() && t.direction == "receive" && t.status == "completed";
+            // What failed is worth knowing also for someone who was away from the screen.
+            let stays = to_copy || t.status == "failed";
             let keep = t.status == "asking"
                 || t.status == "transferring"
                 || now.saturating_duration_since(t.started_at).as_secs() < 18
-                || now_ms().saturating_sub(t.updated_ms) < if to_copy { TEXT_STAYS_MS } else { 15_000 };
+                || now_ms().saturating_sub(t.updated_ms) < if stays { NEWS_STAYS_MS } else { 15_000 };
             gone |= !keep;
             keep
         });
@@ -811,6 +857,7 @@ impl SharedState {
         peers.retain(|p| p.transport == "lan" || !beams.contains(&p.name));
         for p in &mut peers {
             p.trusted = s.contacts.contains_key(&p.id);
+            p.compared = s.is_known(&p.id, &p.name);
         }
         peers.sort_by(|a, b| {
             b.trusted
@@ -827,6 +874,8 @@ impl SharedState {
             s.lan_ip, s.turbo_port, s.turbo_token
         );
 
+        let folder = s.save_dir();
+
         StateSnapshot {
             me: MeView {
                 version: env!("CARGO_PKG_VERSION"),
@@ -838,7 +887,9 @@ impl SharedState {
                 language: s.language.clone(),
                 platform: std::env::consts::OS.to_string(),
                 kind: own_kind().into(),
-                download_dir: s.download_dir.display().to_string(),
+                own_folder: folder != s.download_dir,
+                missing_folder: s.chosen_dir.as_ref().filter(|d| **d != folder).map(|d| d.display().to_string()),
+                download_dir: folder.display().to_string(),
                 lan_ip: s.lan_ip.clone(),
                 turbo_url,
                 turbo_port: s.turbo_port,
@@ -959,6 +1010,21 @@ impl SharedState {
         found
     }
 
+    /// Remembers what a transfer sends, so that it can be sent again.
+    pub fn keep_parcel(&self, id: &str, parcel: Parcel) {
+        let mut guard = self.lock();
+        let s = &mut *guard;
+        if let Some(t) = s.transfers.iter_mut().find(|t| t.id == id) {
+            t.can_retry = matches!(t.status.as_str(), "failed" | "cancelled" | "declined");
+            s.parcels.insert(id.into(), parcel);
+        }
+    }
+
+    /// Whether files are on their way right now.
+    pub fn moving(&self) -> bool {
+        self.lock().transfers.iter().any(|t| t.status == "transferring")
+    }
+
     /// Whether anything is being offered or moved right now.
     pub fn busy(&self) -> bool {
         self.lock().transfers.iter().any(|t| matches!(t.status.as_str(), "asking" | "transferring"))
@@ -1024,6 +1090,28 @@ impl SharedState {
         self.broadcast_state();
     }
 
+    /// Chooses the folder for received files. `None` goes back to Downloads.
+    pub fn choose_folder(&self, dir: Option<PathBuf>) -> Result<(), String> {
+        if let Some(d) = &dir {
+            if !d.is_absolute() || !d.is_dir() {
+                return Err("folder_gone".into());
+            }
+            // Asking the system is not enough: only writing shows that writing works.
+            let probe = d.join(format!(".beam-{}", random_hex(6)));
+            let wrote = std::fs::OpenOptions::new().write(true).create_new(true).open(&probe);
+            let _ = std::fs::remove_file(&probe);
+            wrote.map_err(|_| "no_permission")?;
+        }
+        {
+            let mut s = self.lock();
+            s.chosen_dir = dir.filter(|d| *d != s.download_dir);
+        }
+        self.save_config();
+        self.reload.send_modify(|n| *n += 1);
+        self.broadcast_state();
+        Ok(())
+    }
+
     pub fn switch_airdrop(&self, on: bool) {
         self.lock().airdrop = Some(on);
         self.save_config();
@@ -1038,10 +1126,12 @@ impl SharedState {
             s.cancels.remove(id);
             s.confirms.remove(id);
             s.incoming.remove(id);
+            let again = s.parcels.contains_key(id);
             if let Some(t) = s.transfers.iter_mut().find(|t| t.id == id) {
                 t.status = status.into();
                 t.error = error;
                 t.needs_confirm = false;
+                t.can_retry = again && matches!(status, "failed" | "cancelled" | "declined");
                 t.updated_ms = now_ms();
             }
         }
@@ -1091,7 +1181,13 @@ impl SharedState {
         {
             let mut s = self.lock();
             s.history.insert(0, entry.clone());
-            s.history.truncate(30);
+            // Counted apart, so that many texts can't push the files off the list.
+            let (mut texts, mut files) = (0, 0);
+            s.history.retain(|h| {
+                let kept = if h.text.is_some() { &mut texts } else { &mut files };
+                *kept += 1;
+                *kept <= 30
+            });
             // Texts wait on screen to be copied, but nobody can fill the memory with them.
             let mut waiting = 0;
             s.transfers.retain(|t| {
@@ -1149,7 +1245,7 @@ impl SharedState {
 }
 
 /// How long a received text stays on screen when nobody copies it.
-const TEXT_STAYS_MS: u64 = 10 * 60 * 1000;
+const NEWS_STAYS_MS: u64 = 10 * 60 * 1000;
 const TEXTS_ON_SCREEN: usize = 5;
 
 /// A QR link that no phone used for this long stops working.

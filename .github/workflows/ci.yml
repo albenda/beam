@@ -160,6 +160,9 @@ jobs:
       - name: Install it the way a person does, with pictures of each step
         shell: pwsh
         run: packaging\windows\test-setup.ps1
+      - name: Choose the folder for received files, with a picture
+        shell: pwsh
+        run: packaging\windows\test-folder.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

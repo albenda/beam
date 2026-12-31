@@ -17,12 +17,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::airdrop::AirDropHandle;
+use crate::chooser;
 use crate::embedded_assets;
 use crate::files::{self, PartFile};
 use crate::identity;
 use crate::lan_engine;
 use crate::state::{
-    AutoAcceptMode, DiscoverMode, HistoryEntry, SharedState, StagedFile, TransferView, now_ms,
+    AutoAcceptMode, DiscoverMode, HistoryEntry, Parcel, SharedState, StagedFile, TransferView, now_ms,
     classify_device, clean_label, random_hex, spool_dir,
 };
 use crate::thumb;
@@ -71,6 +72,9 @@ enum UiAction {
         language: Option<String>,
         #[serde(default)]
         airdrop: Option<bool>,
+        /// The folder for received files, or "" for the usual Downloads.
+        #[serde(default)]
+        save_dir: Option<String>,
     },
     ToggleTrust {
         key: String,
@@ -92,6 +96,12 @@ enum UiAction {
         id: String,
     },
     RenewTurbo,
+    /// Sends again what did not arrive.
+    Retry {
+        id: String,
+    },
+    /// Lets the person pick the folder for received files, where the window can't ask itself.
+    ChooseFolder,
     Quit,
     OpenPath {
         path: String,
@@ -411,6 +421,32 @@ async fn send_error(stream: &mut TcpStream, status: &str, code: &str) -> io::Res
     send_json(stream, status, &serde_json::json!({ "ok": false, "error": code })).await
 }
 
+/// Shows whoever knows the key that we know it too, without giving it away.
+fn proof(key: &str, port: u16, ask: &str) -> String {
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key.as_bytes());
+    let tag = ring::hmac::sign(&key, format!("beam {port} {ask}").as_bytes());
+    tag.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Counts a request for as long as it takes, so that an engine that a command started doesn't
+/// close in the middle of an answer.
+struct OpenRequest(SharedState);
+
+impl OpenRequest {
+    fn new(state: &SharedState) -> Self {
+        state.lock().open_requests += 1;
+        Self(state.clone())
+    }
+}
+
+impl Drop for OpenRequest {
+    fn drop(&mut self) {
+        let mut s = self.0.lock();
+        s.open_requests -= 1;
+        s.last_request = Instant::now();
+    }
+}
+
 async fn serve_desktop_conn(
     mut stream: TcpStream,
     port: u16,
@@ -436,6 +472,11 @@ async fn serve_desktop_conn(
         stream.write_all(answer.as_bytes()).await?;
         return stream.flush().await;
     }
+    // Another program may ask who answers here, before it tells us anything.
+    if head.method == "GET" && head.path == "/hello" {
+        let proof = proof(&token, port, head.query.get("ask").map(String::as_str).unwrap_or_default());
+        return send_response(&mut stream, "200 OK", "text/plain", proof.as_bytes()).await;
+    }
     if !from_our_window(&head, port, &token) {
         send_response(&mut stream, "403 Forbidden", "text/plain", b"Open Beam from its icon.").await?;
         // Windows throws the answer away if the connection closes with something still unread.
@@ -452,7 +493,7 @@ async fn serve_desktop_conn(
         return Ok(());
     }
 
-    state.lock().last_request = Instant::now();
+    let _open = OpenRequest::new(&state);
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/") | ("GET", "/index.html") => {
             let html = asset(&root, "ui/desktop.html", embedded_assets::DESKTOP_HTML).await;
@@ -639,6 +680,35 @@ async fn private_spool_dir() -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+async fn send_parcel(state: &SharedState, airdrop: &AirDropHandle, parcel: Parcel) -> Result<String, String> {
+    let kept = parcel.clone();
+    let Parcel { peer_id, mut paths, urls, text } = parcel;
+    let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
+    let sent = if peer.transport == "airdrop" {
+        let words = match text {
+            Some(text) => Some(text_as_file(state, &text).await.map_err(|e| e.to_string())?),
+            None => None,
+        };
+        paths.extend(words.clone());
+        let sent = airdrop.send_to_peer(peer, paths, urls).await;
+        if let Some(file) = words {
+            if let Ok(id) = &sent
+                && let Some(t) = state.lock().transfers.iter_mut().find(|t| t.id == *id)
+            {
+                t.as_file = true;
+            }
+            tokio::spawn(remove_when_done(state.clone(), sent.clone().ok(), file));
+        }
+        sent
+    } else {
+        lan_engine::send(state.clone(), peer, paths, urls, text).await
+    };
+    if let Ok(id) = &sent {
+        state.keep_parcel(id, kept);
+    }
+    sent
+}
+
 async fn handle_action(
     state: &SharedState,
     airdrop: &AirDropHandle,
@@ -662,27 +732,8 @@ async fn handle_action(
             urls,
             text,
         } => {
-            let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
-            let mut path_bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-            if peer.transport == "airdrop" {
-                let words = match text {
-                    Some(text) => Some(text_as_file(state, &text).await.map_err(|e| e.to_string())?),
-                    None => None,
-                };
-                path_bufs.extend(words.clone());
-                let sent = airdrop.send_to_peer(peer, path_bufs, urls).await;
-                if let Some(file) = words {
-                    if let Ok(id) = &sent
-                        && let Some(t) = state.lock().transfers.iter_mut().find(|t| t.id == *id)
-                    {
-                        t.as_file = true;
-                    }
-                    tokio::spawn(remove_when_done(state.clone(), sent.clone().ok(), file));
-                }
-                sent
-            } else {
-                lan_engine::send(state.clone(), peer, path_bufs, urls, text).await
-            }
+            let paths = paths.into_iter().map(PathBuf::from).collect();
+            send_parcel(state, airdrop, Parcel { peer_id, paths, urls, text }).await
         }
         UiAction::AddAddress { address } => lan_engine::add_address(state, &address).await,
         UiAction::RemoveAddress { address } => {
@@ -702,7 +753,11 @@ async fn handle_action(
             theme,
             language,
             airdrop: airdrop_on,
+            save_dir,
         } => {
+            if let Some(dir) = save_dir {
+                state.choose_folder((!dir.is_empty()).then(|| PathBuf::from(dir)))?;
+            }
             state.change_settings(name.as_deref(), mode, auto_accept, theme, language);
             if let Some(on) = airdrop_on {
                 airdrop.switch(on).await?;
@@ -766,6 +821,30 @@ async fn handle_action(
             state.renew_turbo();
             Ok("ok".into())
         }
+        UiAction::Retry { id } => {
+            let parcel = {
+                let s = state.lock();
+                let ready = s.transfers.iter().any(|t| t.id == id && t.can_retry);
+                s.parcels.get(&id).filter(|_| ready).cloned().ok_or("transfer_gone")?
+            };
+            let sent = send_parcel(state, airdrop, parcel).await?;
+            state.dismiss(&id);
+            Ok(sent)
+        }
+        UiAction::ChooseFolder => {
+            let (lang, now) = {
+                let s = state.lock();
+                (s.language.clone(), s.save_dir())
+            };
+            let Some(dir) = tokio::task::spawn_blocking(move || chooser::folder(&lang, &now))
+                .await
+                .map_err(|e| e.to_string())??
+            else {
+                return Ok("cancelled".into());
+            };
+            state.choose_folder(Some(dir))?;
+            Ok("ok".into())
+        }
         UiAction::Quit => {
             state.quit.notify_one();
             Ok("ok".into())
@@ -798,7 +877,7 @@ async fn handle_action(
             Ok("ok".into())
         }
         UiAction::OpenDownloads => {
-            let dir = { state.lock().download_dir.clone() };
+            let dir = { state.lock().save_dir() };
             open_system_target(&dir.display().to_string());
             Ok("ok".into())
         }
@@ -987,7 +1066,7 @@ async fn serve_turbo_conn(
                 .and_then(|s| clean_label(s))
                 .unwrap_or_else(|| format!("Phone · {}", peer_addr.ip()));
             let device_kind = classify_device(&sender_label, "").to_string();
-            let download_dir = { state.lock().download_dir.clone() };
+            let download_dir = { state.lock().save_dir() };
 
             let tid = format!("turbo-{}", random_hex(5));
             {
@@ -1016,6 +1095,7 @@ async fn serve_turbo_conn(
                         error: None,
                         code: None,
                         needs_confirm: false,
+                        can_retry: false,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -1151,18 +1231,37 @@ impl Running {
             key: v["key"].as_str()?.into(),
             version: v["version"].as_str().unwrap_or_default().into(),
         };
-        (engine.ask("GET", "/api/state", "", QUICK).await?.0 == 200).then_some(engine)
+        // The file may be left over from a crash, and the port may belong to somebody else's
+        // program by now. It gets nothing from us before it shows that it knows the key.
+        let ask = random_hex(16);
+        let (status, answer) = engine.send("GET", &format!("/hello?ask={ask}"), "", QUICK, false).await?;
+        if status == 200 && same_secret(&String::from_utf8_lossy(&answer), &proof(&engine.key, engine.port, &ask)) {
+            return Some(engine);
+        }
+        // Beam 3.1 can't show that. It is only ever asked to close.
+        let old = engine.version != env!("CARGO_PKG_VERSION");
+        (old && engine.ask("GET", "/api/state", "", QUICK).await?.0 == 200).then_some(engine)
     }
 
     /// Sends one request and returns the status and the body of the answer.
     pub async fn ask(&self, method: &str, path: &str, body: &str, within: Duration) -> Option<(u16, Vec<u8>)> {
+        self.send(method, path, body, within, true).await
+    }
+
+    async fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: &str,
+        within: Duration,
+        with_key: bool,
+    ) -> Option<(u16, Vec<u8>)> {
+        let cookie = if with_key { format!("Cookie: {}={}\r\n", cookie_name(self.port), self.key) } else { String::new() };
         let ask = async {
             let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).await.ok()?;
             let req = format!(
-                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nCookie: {}={}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{cookie}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
                 self.port,
-                cookie_name(self.port),
-                self.key,
                 body.len()
             );
             s.write_all(req.as_bytes()).await.ok()?;

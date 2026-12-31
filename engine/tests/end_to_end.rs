@@ -1,6 +1,6 @@
 //! Runs real copies of the engine against each other over the real network stack.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::net::{Ipv4Addr, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -218,6 +218,15 @@ fn terminal(dir: &Path, discovery: u16, args: &[&str], input: &str) -> Child {
 fn printed(child: Child) -> (bool, String, String) {
     let o = child.wait_with_output().unwrap();
     (o.status.success(), String::from_utf8(o.stdout).unwrap(), String::from_utf8(o.stderr).unwrap())
+}
+
+/// What a command printed when it ended. On Windows the helper that it started keeps the pipe
+/// open for longer, so waiting for the end of the pipe would be waiting for the helper.
+fn first_line(mut child: Child) -> String {
+    assert!(child.wait().unwrap().success());
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    line
 }
 
 fn wait<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
@@ -781,17 +790,19 @@ fn many_texts_push_out_the_oldest() {
     let (a, b) = pair();
     b.act(json!({ "action": "set_settings", "auto_accept": "always" }));
     let to = a.sees("Bravo")["id"].clone();
+    a.act(json!({ "action": "send", "peer_id": to, "paths": [a.write("kept.txt", b"1")] }));
+    a.confirm();
+    a.transfer("completed");
     for i in 0..36 {
         a.act(json!({ "action": "send", "peer_id": to, "text": format!("text {i}") }));
-        if i == 0 {
-            a.confirm();
-        }
         wait("the text", || {
             (b.state()["history"][0]["text"]["preview"] == format!("text {i}")).then_some(())
         });
     }
     let s = b.state();
-    assert_eq!(s["history"].as_array().unwrap().len(), 30);
+    let history = s["history"].as_array().unwrap();
+    assert_eq!(history.iter().filter(|h| h["text"].is_object()).count(), 30);
+    assert_eq!(history.last().unwrap()["summary"], "kept.txt", "texts don't push the files out");
     assert_eq!(s["transfers"].as_array().unwrap().iter().filter(|t| !t["text"].is_null()).count(), 5);
 }
 
@@ -809,7 +820,7 @@ fn a_command_that_ends_leaves_the_others_alone() {
     let first = terminal(dir.path(), port, &["devices"], "");
     wait("the helper", || dir.path().join("config/session.json").exists().then_some(()));
     let second = terminal(dir.path(), port, &["send", "--to", "Bravo", file.to_str().unwrap()], "");
-    assert_eq!(printed(first).1, "Bravo\n");
+    assert_eq!(first_line(first), "Bravo\n");
     // Longer than an idle helper stays: someone is still thinking about the answer.
     let ask = b.prompt();
     std::thread::sleep(Duration::from_secs(5));
@@ -837,4 +848,121 @@ fn the_window_has_its_glass_and_its_devices() {
     assert!(glass.status == 200 && glass.body.windows(9).any(|w| w == b"BeamGlass"));
     assert_eq!(get("/glass.js", "").status, 403);
     assert_eq!(get("/assets/devices/..%2F..%2FCargo.toml", &cookie).status, 404);
+}
+
+#[test]
+fn files_go_to_the_folder_that_was_chosen() {
+    let (a, b) = pair();
+    let folder = b.dir.path().join("תמונות");
+    let choose = |dir: &str| b.act(json!({ "action": "set_settings", "save_dir": dir }));
+    assert_eq!(choose(folder.to_str().unwrap())["error"], "folder_gone");
+    assert_eq!(choose("relative")["error"], "folder_gone");
+    std::fs::create_dir(&folder).unwrap();
+    assert_eq!(choose(folder.to_str().unwrap())["ok"], true);
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "nothing is left of the trial");
+    b.act(json!({ "action": "set_settings", "auto_accept": "always" }));
+
+    let to = a.sees("Bravo")["id"].clone();
+    let send = |name: &str| a.act(json!({ "action": "send", "peer_id": to, "paths": [a.write(name, b"1")] }));
+    send("one.txt");
+    a.confirm();
+    a.transfer("completed");
+    assert!(folder.join("one.txt").exists() && b.received().is_empty());
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(b.dir.path().join("config/config.json")).unwrap()).unwrap();
+    assert_eq!(saved["save_dir"], folder.to_str().unwrap());
+
+    // A disk that was unplugged must not cost anyone a file.
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(b.state()["me"]["missing_folder"], folder.to_str().unwrap());
+    send("two.txt");
+    wait("the second file", || (b.received().len() == 1).then_some(()));
+    assert_eq!(choose("")["ok"], true);
+    assert_eq!(b.state()["me"]["own_folder"], false);
+    assert!(b.state()["me"]["missing_folder"].is_null());
+}
+
+#[test]
+fn what_was_declined_can_be_sent_again() {
+    let (a, b) = pair();
+    let to = a.sees("Bravo")["id"].clone();
+    let file = a.write("again.txt", b"again");
+    let sent = a.act(json!({ "action": "send", "peer_id": to, "paths": [file] }));
+    assert_eq!(a.act(json!({ "action": "retry", "id": sent["message"] }))["error"], "transfer_gone", "it is still going");
+    b.act(json!({ "action": "answer_incoming", "id": b.prompt()["id"], "accept": false }));
+    assert_eq!(a.transfer("declined")["can_retry"], true);
+    let again = a.act(json!({ "action": "retry", "id": sent["message"] }));
+    assert_eq!(again["ok"], true);
+    b.act(json!({ "action": "answer_incoming", "id": b.prompt()["id"], "accept": true }));
+    a.confirm();
+    let done = a.transfer("completed");
+    assert_eq!((done["id"].clone(), done["can_retry"].clone()), (again["message"].clone(), json!(false)));
+    assert_eq!(b.received(), [("again.txt".to_string(), b"again".to_vec())]);
+    assert_eq!(a.state()["transfers"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_full_disk_is_noticed_before_anything_is_copied() {
+    let port = free_udp_port();
+    let a = Beam::start("Alpha", port);
+    let b = Beam::start_with("Bravo", port, &[("BEAM_FREE_SPACE", "1000")]);
+    let to = a.sees("Bravo")["id"].clone();
+    let file = a.write("big.bin", &[1; 1001]);
+    a.act(json!({ "action": "send", "peer_id": to, "paths": [file] }));
+    b.act(json!({ "action": "answer_incoming", "id": b.prompt()["id"], "accept": true }));
+    assert_eq!(a.transfer("failed")["error"], "no_room");
+    assert_eq!(b.transfer("failed")["error"], "disk_full");
+    assert!(b.received().is_empty());
+}
+
+/// After a crash the session file stays, and another user's program may get the port.
+#[test]
+fn a_program_on_our_old_port_learns_nothing() {
+    let dir = Beam::folder("Alpha");
+    let fake = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = fake.local_addr().unwrap().port();
+    let session = json!({ "version": env!("CARGO_PKG_VERSION"), "pid": 1, "port": port, "key": "topsecret" });
+    std::fs::write(dir.path().join("config/session.json"), session.to_string()).unwrap();
+    let heard = std::thread::spawn(move || {
+        let (mut s, _) = fake.accept().unwrap();
+        let mut buf = [0; 2048];
+        let n = s.read(&mut buf).unwrap();
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}").unwrap();
+        String::from_utf8_lossy(&buf[..n]).to_string()
+    });
+    let (ok, _, err) = printed(terminal(dir.path(), free_udp_port(), &["last"], ""));
+    assert!(!ok && err.contains("not running"), "{err}");
+    let heard = heard.join().unwrap();
+    assert!(heard.starts_with("GET /hello?ask=") && !heard.contains("topsecret"), "{heard}");
+}
+
+#[test]
+fn the_terminal_lists_devices_with_beam_closed() {
+    let port = free_udp_port();
+    let _b = Beam::start("Bravo", port);
+    let dir = Beam::folder("Alpha");
+    let (ok, out, err) = printed(terminal(dir.path(), port, &["devices"], ""));
+    assert!(ok && out == "Bravo\n", "{out}{err}");
+    // Nobody is there, and it takes longer to be sure of that than an idle helper stays.
+    let (ok, _, err) = printed(terminal(dir.path(), port, &["add", "127.0.0.1:9"], ""));
+    assert!(!ok && err.contains("No Beam answers there"), "{err}");
+}
+
+/// Hours of copying are often left alone.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_mac_stays_awake_only_while_files_move() {
+    let (a, b) = pair();
+    let to = a.sees("Bravo")["id"].clone();
+    let wanted = format!("caffeinate -i -w {}", b.child.id());
+    let awake = || {
+        let ps = Command::new("ps").args(["-axo", "command"]).output().unwrap();
+        String::from_utf8_lossy(&ps.stdout).contains(&wanted)
+    };
+    assert!(!awake());
+    a.act(json!({ "action": "send", "peer_id": to, "paths": [a.write("a.txt", b"1")] }));
+    b.act(json!({ "action": "answer_incoming", "id": b.prompt()["id"], "accept": true }));
+    wait("the Mac to be kept awake", || awake().then_some(()));
+    a.confirm();
+    a.transfer("completed");
+    wait("the Mac to be let go", || (!awake()).then_some(()));
 }

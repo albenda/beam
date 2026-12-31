@@ -1,6 +1,9 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod airdrop;
+#[cfg(target_os = "macos")]
+mod awake;
+mod chooser;
 mod cli;
 mod embedded_assets;
 mod http_server;
@@ -143,6 +146,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if open_window {
         launch_app_window(&ui_url);
     }
+    #[cfg(target_os = "macos")]
+    tokio::spawn(awake::follow(state.clone()));
     if args.iter().any(|a| a == cli::HELPER) {
         tokio::spawn(cli::quit_when_idle(state.clone()));
     }

@@ -203,6 +203,7 @@ impl AirDropHandle {
                     error: None,
                     code: None,
                     needs_confirm: false,
+                    can_retry: false,
                     started_ms: now_ms(),
                     updated_ms: now_ms(),
                     started_at: Instant::now(),
@@ -355,7 +356,7 @@ async fn run_receiver_manager(
         reload.mark_unchanged();
         let (mode, my_name, download_dir) = {
             let s = state.lock();
-            (s.mode, s.device_name.clone(), s.download_dir.clone())
+            (s.mode, s.device_name.clone(), s.save_dir())
         };
 
         if mode == DiscoverMode::Off {
@@ -537,6 +538,7 @@ async fn handle_receiver_event(
                         error: None,
                     code: None,
                         needs_confirm: false,
+                        can_retry: false,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -768,6 +770,7 @@ fn upsert_airdrop_peer(
                 device_kind,
                 transport: "airdrop".into(),
                 trusted: false,
+                compared: false,
                 last_seen_ms: now_ms(),
                 last_seen: Instant::now(),
                 airdrop_addr: Some(addr),

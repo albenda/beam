@@ -296,6 +296,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
+    private func pickFolder(inHebrew: Bool, from now: String) {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: now)
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.message = inHebrew ? "התיקייה לקבצים שמגיעים" : "Folder for received files"
+        panel.prompt = inHebrew ? "בחירה" : "Choose"
+        panel.beginSheetModal(for: window) { [weak self] answer in
+            guard answer == .OK, let folder = panel.url else { return }
+            self?.web.callAsyncJavaScript(
+                "window.beamReceiveNativeFolder(path)",
+                arguments: ["path": folder.path],
+                in: nil,
+                in: .page
+            )
+        }
+    }
+
     // MARK: Page
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -330,6 +349,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         switch request["cmd"] {
         case "pick_files":
             pickFiles(mode: request["mode"] ?? "send", inHebrew: request["lang"] == "he")
+        case "pick_folder":
+            pickFolder(inHebrew: request["lang"] == "he", from: request["from"] ?? NSHomeDirectory())
         case "paste_clipboard":
             web.pasteClipboard()
         case "notify":

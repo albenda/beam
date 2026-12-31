@@ -327,6 +327,8 @@
   .group { border-radius: 14px; background: var(--fill); overflow: hidden; flex-shrink: 0; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 8px 14px; }
   .row + .row { border-top: 1px solid var(--line); }
+  #incomingSheetCard:focus { outline: none; }
+  .row-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .row-text { min-width: 0; font-weight: 550; }
   .row-text small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; line-height: 1.45; color: var(--ink-3); }
   .row-text small b { color: var(--ink-2); font-weight: 600; }
@@ -581,7 +583,7 @@
 <div id="modalSlot"></div>
 <div id="drawerSlot"></div>
 <div id="dropVeil" class="drop-veil" style="display:none">Drop files to send via Beam</div>
-<div class="toast-stack" id="toastStack"></div>
+<div class="toast-stack" id="toastStack" role="status" aria-live="polite"></div>
 
 <script src="/assets/qrcode.min.js"></script>
 <script src="/glass.js"></script>
@@ -654,8 +656,13 @@
         withdrawn: 'The sender gave up',
         stalled: 'The connection stopped responding',
         unreachable: 'Could not reach that device. Check its firewall',
+        bad_answer: 'That device gave an answer that Beam does not understand',
+        no_room: 'There is not enough room on the other disk',
+        nobody_there: 'Nobody answered there',
+        folder_gone: 'That folder is not there',
+        no_chooser: 'The window for choosing a folder did not open',
         interrupted: 'The connection was cut',
-        disk_full: 'The disk is full',
+        disk_full: 'There is not enough room on this disk',
         no_permission: 'Beam may not write there',
         not_confirmed: 'The codes were not compared in time. Nothing was sent',
         wrong_device: 'Another device answered in its place. Nothing was sent',
@@ -689,10 +696,20 @@
       trustAdded: (n) => `${n} added to Trusted Devices`,
       trustRemoved: (n) => `${n} removed from Trusted Devices`,
       almostDone: 'Almost done',
-      etaSecs: (s) => `~${s}s left`,
+      etaLeft: (s) => s < 60 ? `~${s} s left` : s < 5400 ? `~${Math.round(s / 60)} min left` : `~${(s / 3600).toFixed(1).replace('.0', '')} h left`,
+      retryBtn: 'Try again',
+      moreMoving: (n) => `${n} more in progress`,
+      preparing: 'Reading the file…',
       fromPeer: (n) => `From <bdi>${n}</bdi>`,
       toPeer: (n) => `To <bdi>${n}</bdi>`,
       savedDownloads: 'Saved to Downloads ✓',
+      savedFolder: (f) => `Saved to ${f} ✓`,
+      savesToFolder: (f) => `Saves to <bdi>${f}</bdi>`,
+      chooseBtn: 'Change',
+      toDownloads: 'Reset',
+      folderSet: 'Received files will go there',
+      folderMissing: (f) => `<bdi dir="ltr">${f}</bdi> is not there right now, so files go to Downloads.`,
+      textFirstLink: 'The codes were not compared yet, so this link waits for that and arrives as a text.',
       sentSuccess: 'Delivered ✓',
       openBtn: 'Open',
       folderBtn: 'In Folder',
@@ -823,8 +840,13 @@
         withdrawn: 'השולח ביטל',
         stalled: 'החיבור הפסיק להגיב',
         unreachable: 'אין גישה למכשיר. כדאי לבדוק את חומת האש שלו',
+        bad_answer: 'המכשיר ענה משהו ש־Beam לא מבין',
+        no_room: 'אין מספיק מקום בדיסק השני',
+        nobody_there: 'אף אחד לא ענה שם',
+        folder_gone: 'התיקייה הזאת לא קיימת',
+        no_chooser: 'חלון בחירת התיקייה לא נפתח',
         interrupted: 'החיבור נותק',
-        disk_full: 'הדיסק מלא',
+        disk_full: 'אין מספיק מקום בדיסק הזה',
         no_permission: 'אין ל־Beam הרשאה לכתוב לשם',
         not_confirmed: 'הקודים לא הושוו בזמן. שום דבר לא נשלח',
         wrong_device: 'מכשיר אחר ענה במקומו. שום דבר לא נשלח',
@@ -858,10 +880,20 @@
       trustAdded: (n) => `${n} נוסף למכשירים מוכרים`,
       trustRemoved: (n) => `${n} הוסר ממכשירים מוכרים`,
       almostDone: 'כמעט הסתיים',
-      etaSecs: (s) => `כ־${s} שניות`,
+      etaLeft: (s) => s < 60 ? `עוד כ־${s} שניות` : s < 90 ? 'עוד כדקה' : s < 5400 ? `עוד כ־${Math.round(s / 60)} דקות` : `עוד כ־${(s / 3600).toFixed(1).replace('.0', '')} שעות`,
+      retryBtn: 'ניסיון חוזר',
+      moreMoving: (n) => n === 1 ? 'יש עוד העברה אחת' : `יש עוד ${n} העברות`,
+      preparing: 'הקובץ נקרא…',
       fromPeer: (n) => `מאת <bdi>${n}</bdi>`,
       toPeer: (n) => `אל <bdi>${n}</bdi>`,
       savedDownloads: 'נשמר בהורדות ✓',
+      savedFolder: (f) => `נשמר ב־${f} ✓`,
+      savesToFolder: (f) => `יישמר ב־<bdi>${f}</bdi>`,
+      chooseBtn: 'שינוי',
+      toDownloads: 'חזרה להורדות',
+      folderSet: 'הקבצים שיגיעו יישמרו שם',
+      folderMissing: (f) => `<bdi dir="ltr">${f}</bdi> לא זמינה כרגע, ולכן קבצים נשמרים בהורדות.`,
+      textFirstLink: 'הקודים עוד לא הושוו, ולכן הקישור מחכה להשוואה ומגיע כטקסט.',
       sentSuccess: 'נשלח בהצלחה ✓',
       openBtn: 'פתיחה',
       folderBtn: 'בתיקייה',
@@ -1024,6 +1056,8 @@
   let drawerOpen = false;
   let hoveredPeerId = null;
   let browserPickMode = 'send';
+  let addressDraft = '';  // the same for an address and for a name
+  let nameDraft = null;
   let draft = '';        // what was written in the text sheet and not sent yet
   let textTarget = null; // the device that the last text went to
   let readId = null;     // the text that is open in full
@@ -1071,9 +1105,24 @@
 
   // A copied text that was pasted into the window: the person sees it before it goes anywhere.
   window.beamReceiveNativeText = (text) => openTextSheet(text, hoveredPeerId);
+  // The answer of the system's own window for choosing a folder.
+  window.beamReceiveNativeFolder = (path) => {
+    if (typeof path !== 'string' || !path) return;
+    apiAction({ action: 'set_settings', save_dir: path }).then(() => showToast(T().folderSet)).catch(() => {});
+  };
 
   function openTextSheet(text, target) {
-    if (typeof text === 'string' && text.trim()) draft = text;
+    if (snap?.incoming.length) return; // a question is on screen, and must be answered first
+    const pasted = typeof text === 'string' && text.trim() ? text : '';
+    const box = activeModal === 'text' && document.getElementById('inpText');
+    if (pasted && box) {
+      // Someone is in the middle of writing: this joins what is there.
+      box.setRangeText(pasted, box.selectionStart, box.selectionEnd, 'end');
+      box.focus();
+      box.oninput();
+      return;
+    }
+    if (pasted) draft = pasted;
     if (target) textTarget = target;
     activeModal = 'text';
     document.getElementById('textModalCard')?.remove();
@@ -1143,21 +1192,42 @@
     apiAction({ action: 'scan' }).catch(() => {});
   }
 
+  // What is being handed over now. A small file is there before anyone could read about it.
+  let reading = null;
+  function handOver(file, progress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/api/browser-upload?${new URLSearchParams({ name: file.name })}`);
+      const started = performance.now();
+      xhr.upload.onprogress = (e) => { if (performance.now() - started > 400) progress(e.loaded); };
+      xhr.onload = () => { try { resolve(JSON.parse(xhr.responseText)); } catch (_) { reject(new Error('interrupted')); } };
+      xhr.onerror = () => reject(new Error('interrupted'));
+      xhr.send(file);
+    });
+  }
+
   // Edge and Chrome windows don't tell us where a file is, so it is handed over whole first.
   async function uploadBrowserFiles(fileList, mode, target) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     const paths = [];
+    const total = files.reduce((sum, f) => sum + f.size, 0);
+    let before = 0;
     for (const f of files) {
       try {
-        const res = await fetch(`/api/browser-upload?${new URLSearchParams({ name: f.name })}`, { method: 'POST', body: f });
-        const data = await res.json();
+        const data = await handOver(f, (done) => {
+          reading = { name: f.name, done: before + done, total };
+          renderTransferIsland();
+        });
         if (!data.ok) throw new Error(data.error);
         paths.push(data.path);
       } catch (e) {
         showToast(`${f.name}: ${errText(e.message)}`);
       }
+      before += f.size;
     }
+    reading = null;
+    renderTransferIsland();
     if (!paths.length) return;
     if (activeModal === 'qr' || mode === 'stage') {
       await apiAction({ action: 'stage_files', paths });
@@ -1201,6 +1271,11 @@
     const settings = document.getElementById('btnSettings');
     settings.title = t.settings;
     settings.setAttribute('aria-label', t.settings);
+    // In a narrow window these show only their picture.
+    for (const [id, words] of [['btnTurboQr', t.connectPhone], ['btnSendText', t.textTitle], ['btnHistory', t.recentTitle]]) {
+      document.getElementById(id).title = words;
+      document.getElementById(id).setAttribute('aria-label', words);
+    }
     document.getElementById('selfOrb').title = t.scanNow;
     document.getElementById('selfNameBtn').title = t.renameTitle;
     document.getElementById('selfArt').src = deviceArtPath(snap.me.kind);
@@ -1242,6 +1317,25 @@
     renderModals();
     if (drawerOpen) renderDrawer();
     else document.getElementById('drawerSlot').innerHTML = '';
+    // What was cleared from the lists must not stay behind here.
+    const listed = new Set([...snap.history, ...snap.transfers].map(x => x.id));
+    for (const id of wholeTexts.keys()) if (!listed.has(id)) wholeTexts.delete(id);
+    stayAwake(snap.transfers.some(x => x.status === 'transferring'));
+  }
+
+  // Hours of copying are often left alone. The Mac and Linux apps ask their systems themselves.
+  let awake = null;
+  async function stayAwake(on) {
+    if (hasNativeWindow() || !navigator.wakeLock || on === Boolean(awake)) return;
+    if (!on) { const lock = awake; awake = null; if (lock.release) lock.release().catch(() => {}); return; }
+    awake = {};
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (!awake) { lock.release().catch(() => {}); return; }
+      awake = lock;
+      // The system takes it back when the window is hidden.
+      lock.onrelease = () => { if (awake === lock) awake = null; };
+    } catch (_) { awake = null; }
   }
 
   /** Makes what is inside `el` match `html`, keeping every element that is already there.
@@ -1400,13 +1494,22 @@
   const waitsToBeCopied = (tx) => Boolean(tx.text) && tx.direction === 'receive' && tx.status === 'completed';
   const TEXT_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>';
 
-  function textIsland(tx) {
+  const lastPart = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+  /** Where the files went. A folder of files lies in the folder that was chosen, too. */
+  function savedWords(tx) {
+    const t = T();
+    if (!tx.saved_paths.length) return t.receivedOk;
+    const me = snap.me;
+    return me.own_folder && tx.saved_paths[0].startsWith(me.download_dir) ? t.savedFolder(lastPart(me.download_dir)) : t.savedDownloads;
+  }
+
+  function textIsland(tx, others) {
     const t = T();
     wholeText(tx);
     return `
       <div class="transfer-island text-note" data-key="${esc(tx.id)}-text" data-glass="card" data-piece="island">
         <div class="island-body">
-          <div class="note-from">${TEXT_ICON}<span>${t.textFrom(esc(tx.peer_name))}</span></div>
+          <div class="note-from">${TEXT_ICON}<span>${t.textFrom(esc(tx.peer_name))}${others ? ` · ${esc(t.moreMoving(others))}` : ''}</span></div>
           <div class="island-text" dir="auto">${esc(tx.text.preview.trim())}</div>
         </div>
         <div class="island-actions" data-key="actions">
@@ -1422,11 +1525,16 @@
     const slot = document.getElementById('transferIslandSlot');
     const t = T();
     const promptIds = new Set((snap.incoming || []).map(i => i.id));
-    const tx = (snap.transfers || []).find(tr => !promptIds.has(tr.id));
+    const all = (snap.transfers || []).filter(tr => !promptIds.has(tr.id));
+    const going = (tr) => tr.status === 'asking' || tr.status === 'transferring';
+    // What waits for an answer here comes first, then what is still moving, then the news.
+    const tx = reading ? { id: 'reading', direction: 'send', status: 'reading', summary: reading.name, bytes_done: reading.done, bytes_total: reading.total, saved_paths: [], urls: [] }
+      : all.find(tr => tr.needs_confirm) || all.find(waitsToBeCopied) || all.find(going) || all[0];
+    const others = all.filter(tr => tr !== tx && going(tr)).length;
     document.getElementById('radarStage').classList.toggle('has-transfer', Boolean(tx));
     if (!tx) { slot.innerHTML = ''; slot.dataset.html = ''; return; }
     if (waitsToBeCopied(tx)) {
-      const card = textIsland(tx);
+      const card = textIsland(tx, others);
       if (slot.dataset.html === card) return;
       slot.dataset.html = card;
       patch(slot, card);
@@ -1439,15 +1547,18 @@
     let etaText = '';
     if (tx.status === 'transferring' && tx.speed_bps > 0 && tx.bytes_total > tx.bytes_done) {
       const secs = Math.ceil((tx.bytes_total - tx.bytes_done) / tx.speed_bps);
-      etaText = secs <= 1 ? t.almostDone : t.etaSecs(secs);
+      etaText = secs <= 1 ? t.almostDone : t.etaLeft(secs);
     }
 
-    const dirWord = tx.direction === 'receive' ? t.fromPeer(esc(tx.peer_name)) : t.toPeer(esc(tx.peer_name));
+    if (others) etaText = [etaText, t.moreMoving(others)].filter(Boolean).join(' · ');
+
+    const dirWord = tx.status === 'reading' ? '' : tx.direction === 'receive' ? t.fromPeer(esc(tx.peer_name)) : t.toPeer(esc(tx.peer_name));
     let rightStatus = '';
-    if (tx.status === 'asking') rightStatus = t.waitingAccept;
+    if (tx.status === 'reading') rightStatus = t.preparing;
+    else if (tx.status === 'asking') rightStatus = t.waitingAccept;
     else if (tx.status === 'transferring') rightStatus = speed || `${Math.round(pct * 100)}%`;
     else if (tx.status === 'completed' && tx.as_file) rightStatus = t.textAsFile;
-    else if (tx.status === 'completed') rightStatus = tx.direction === 'receive' ? t.savedDownloads : t.sentSuccess;
+    else if (tx.status === 'completed') rightStatus = tx.direction === 'receive' ? savedWords(tx) : t.sentSuccess;
     else if (tx.status === 'declined') rightStatus = t.declined;
     else if (tx.status === 'cancelled') rightStatus = t.cancelled;
     else rightStatus = errText(tx.error);
@@ -1477,6 +1588,14 @@
       }
     }
 
+    if (tx.can_retry || tx.status === 'failed') {
+      actionsHtml = `
+          <div class="island-actions" data-key="actions">
+            ${tx.can_retry ? `<button class="btn btn-small btn-primary" data-retry="${esc(tx.id)}">${esc(t.retryBtn)}</button>` : ''}
+            <button class="btn btn-small" data-dismiss="${esc(tx.id)}">${esc(t.dismiss)}</button>
+          </div>`;
+    }
+
     const html = `
       <div class="transfer-island" data-key="${esc(tx.id)}" data-glass="card" data-piece="island">
         <div class="island-thumb">${thumbInner}</div>
@@ -1501,6 +1620,10 @@
     patch(slot, html);
     slot.querySelectorAll('[data-cancel]').forEach(b => {
       b.onclick = () => apiAction({ action: 'cancel_transfer', id: b.dataset.cancel }).catch(() => {});
+    });
+    bindTexts(slot);
+    slot.querySelectorAll('[data-retry]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'retry', id: b.dataset.retry }).catch(() => {});
     });
     slot.querySelectorAll('[data-confirm]').forEach(b => {
       b.onclick = () => apiAction({ action: 'confirm_send', id: b.dataset.confirm }).catch(() => {});
@@ -1546,7 +1669,8 @@
       <div class="group">
         ${row(t.nameRow, `<span class="bidi-auto">${esc(me.name)}</span>`, `<button class="btn btn-small" id="btnRename">${esc(t.edit)}</button>`)}
         ${row(t.incomingRow, esc(t.incomingHelp[me.auto_accept]), pick('auto_accept', [['ask', t.autoAsk], ['trusted', t.autoTrusted], ['always', t.autoAll]], me.auto_accept))}
-        ${row(t.folderRow, `<bdi dir="ltr">${esc(me.download_dir)}</bdi>`, `<button class="btn btn-small" id="btnOpenDownloads">${esc(t.openBtn)}</button>`)}
+        ${row(t.folderRow, `<bdi dir="ltr">${esc(me.download_dir)}</bdi>${me.missing_folder ? `<br>${t.folderMissing(esc(me.missing_folder))}` : ''}`,
+          `<div class="row-buttons">${me.own_folder || me.missing_folder ? `<button class="btn btn-small" id="btnUsualFolder">${esc(t.toDownloads)}</button>` : ''}<button class="btn btn-small" id="btnOpenDownloads">${esc(t.openBtn)}</button><button class="btn btn-small" id="btnChooseFolder">${esc(t.chooseBtn)}</button></div>`)}
       </div>
       <div class="group">
         ${row(t.addressRow, t.addressHere(esc(me.lan_ip)), `<button class="btn btn-small" id="btnAddress">${esc(t.byAddress)}</button>`)}
@@ -1566,12 +1690,24 @@
   function bindSettings() {
     const on = (id, act) => { const el = document.getElementById(id); if (el) el.onclick = act; };
     on('btnCloseModal', () => { activeModal = null; renderModals(); });
-    on('btnRename', () => { activeModal = 'rename'; renderModals(); });
-    on('btnAddress', () => { activeModal = 'address'; renderModals(); });
+    on('btnRename', () => { nameDraft = null; activeModal = 'rename'; renderModals(); });
+    on('btnAddress', () => { addressDraft = ''; activeModal = 'address'; renderModals(); });
     document.querySelectorAll('[data-forget]').forEach(b => {
       b.onclick = () => apiAction({ action: 'remove_address', address: b.dataset.forget }).catch(() => {});
     });
     on('btnOpenDownloads', () => apiAction({ action: 'open_downloads' }).catch(() => {}));
+    on('btnUsualFolder', () => apiAction({ action: 'set_settings', save_dir: '' }).catch(() => {}));
+    on('btnChooseFolder', async (e) => {
+      if (hasNativeWindow()) {
+        window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'pick_folder', lang: curLang(), from: snap.me.download_dir }));
+        return;
+      }
+      const button = e.currentTarget;
+      if (button.disabled) return;
+      button.disabled = true;
+      await apiAction({ action: 'choose_folder' }).then(({ message }) => { if (message === 'ok') showToast(T().folderSet); }).catch(() => {});
+      button.disabled = false;
+    });
     on('btnCopyCommand', () => navigator.clipboard.writeText(MAC_COMMAND).then(() => showToast(T().copied)).catch(() => {}));
     on('btnQuit', () => {
       if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'quit' }));
@@ -1588,11 +1724,15 @@
   /** The address, if everything that was written is one web link. "notes.txt" is not. */
   function asLink(words) {
     const w = words.trim();
-    if (/\s/.test(w)) return null;
+    if (/\s/.test(w) || w.length > 4000) return null;
     const full = /^www\.[^.]+\./i.test(w) ? `https://${w}` : w;
     if (!/^https?:\/\/[^/]/i.test(full)) return null;
     try { return new URL(full) && full; } catch (_) { return null; }
   }
+
+  /** A link is part of the request itself, which the other side sees before any code is
+      compared. To a computer that was never compared it goes as a text, which waits. */
+  const waitsForCodes = () => snap.peers.some(p => p.id === textTarget && p.transport === 'lan' && !p.compared);
 
   function checkDraft() {
     const t = T();
@@ -1600,7 +1740,7 @@
     // The engine counts bytes, and so does this. It is worth counting only when it may matter.
     const size = draft.length > 300000 ? new Blob([draft]).size : 0;
     const tooBig = size > 4 << 20;
-    note.textContent = asLink(draft) ? t.textAsLink : tooBig ? t.textTooBig : size > 1 << 20 ? t.textBig : '';
+    note.textContent = asLink(draft) ? (waitsForCodes() ? t.textFirstLink : t.textAsLink) : tooBig ? t.textTooBig : size > 1 << 20 ? t.textBig : '';
     note.hidden = !note.textContent;
     document.getElementById('btnSendDraft').disabled = !draft.trim() || tooBig || !document.getElementById('selTextPeer').value;
   }
@@ -1623,6 +1763,13 @@
   let shownPromptId = null;
   let promptOverTyping = false;
   function renderModals() {
+    drawModals();
+    // While a sheet is open, Tab and a screen reader stay inside it.
+    const open = Boolean(document.getElementById('modalSlot').firstElementChild);
+    for (const id of ['app', 'drawerSlot']) document.getElementById(id).inert = open;
+  }
+
+  function drawModals() {
     const slot = document.getElementById('modalSlot');
     const t = T();
 
@@ -1644,12 +1791,12 @@
       if (disc) window.BeamGlass?.grow(disc);
       slot.innerHTML = `
         <div class="scrim">
-          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="incomingSheetCard">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="incomingSheetCard" role="alertdialog" aria-modal="true" aria-labelledby="offerTitle" tabindex="-1">
             <div class="offer-from">
               <div class="avatar-circle">${deviceSvg(inc.device_kind)}</div>
               <div>
-                <div class="offer-title">${t.wantsToShare(esc(inc.sender_name), esc(inc.is_text ? t.aText : inc.summary))}</div>
-                <div class="offer-sub">${inc.is_text ? esc(t.textPrompt) : inc.urls.length ? '' : `${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi>. ` : ''}${esc(t.savesTo)}`}</div>
+                <div class="offer-title" id="offerTitle">${t.wantsToShare(esc(inc.sender_name), esc(inc.is_text ? t.aText : inc.summary))}</div>
+                <div class="offer-sub">${inc.is_text ? esc(t.textPrompt) : inc.urls.length ? '' : `${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi>. ` : ''}${snap.me.own_folder ? t.savesToFolder(esc(lastPart(snap.me.download_dir))) : esc(t.savesTo)}`}</div>
               </div>
             </div>
             ${inc.thumbnail ? `<div class="offer-preview-box"><img src="${inc.thumbnail}" alt="" /></div>` : ''}
@@ -1671,6 +1818,7 @@
           </div>
         </div>`;
 
+      document.getElementById('incomingSheetCard').focus({ preventScroll: true });
       document.getElementById('btnDeclineOffer').onclick = () => {
         shownPromptId = null;
         apiAction({ action: 'answer_incoming', id: inc.id, accept: false, trust_sender: false }).catch(() => {});
@@ -1739,7 +1887,7 @@
           <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="textModalCard">
             <div class="offer-title">${esc(t.textTitle)}</div>
             <div class="offer-sub">${esc(t.textSub)}</div>
-            <textarea class="text-input" id="inpText" dir="auto" maxlength="1000000" placeholder="${esc(t.textPlaceholder)}"></textarea>
+            <textarea class="text-input" id="inpText" dir="auto" placeholder="${esc(t.textPlaceholder)}"></textarea>
             <div class="note" id="textNote" hidden></div>
             <select id="selTextPeer" hidden></select>
             <div class="to-row" id="textToRow"><span id="textToLabel"></span><div class="to-list" id="textToList" role="radiogroup" aria-label="${esc(t.textTo)}"></div></div>
@@ -1763,7 +1911,7 @@
         document.getElementById('btnSendDraft').onclick = () => {
           if (!draft.trim() || !sel.value) return;
           const link = asLink(draft);
-          const goods = link ? { urls: [link] } : { text: draft };
+          const goods = link && !waitsForCodes() ? { urls: [link] } : { text: draft };
           textTarget = sel.value;
           apiAction({ action: 'send', peer_id: sel.value, ...goods })
             .then(() => { draft = ''; activeModal = null; renderModals(); }).catch(() => {});
@@ -1838,7 +1986,8 @@
       setTimeout(() => inp.focus(), 30);
       document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
       document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
-      inp.oninput = () => { wrong.hidden = true; };
+      inp.value = addressDraft;
+      inp.oninput = () => { addressDraft = inp.value; wrong.hidden = true; };
       inp.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
       go.onclick = async () => {
         const address = inp.value.trim();
@@ -1849,6 +1998,7 @@
         try {
           const { message } = await apiAction({ action: 'add_address', address }, true);
           const name = snap.peers.find(p => p.id === message)?.name || address;
+          addressDraft = '';
           showToast(T().addressFound(name));
           if (activeModal === 'address') { activeModal = null; renderModals(); }
         } catch (e) {
@@ -1882,7 +2032,7 @@
           <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="renameModalCard">
             <div class="offer-title">${esc(t.renameTitle)}</div>
             <div class="offer-sub">${esc(t.renameSub)}</div>
-            <input class="text-input bidi-auto" id="inpDeviceName" type="text" value="${esc(snap.me.name)}" />
+            <input class="text-input bidi-auto" id="inpDeviceName" type="text" value="${esc(nameDraft ?? snap.me.name)}" />
             <div class="sheet-actions">
               <button class="btn" id="btnCloseModal">${esc(t.cancel)}</button>
               <button class="btn btn-primary" id="btnSaveName">${esc(t.saveBtn)}</button>
@@ -1890,7 +2040,9 @@
           </div>
         </div>`;
       const inp = document.getElementById('inpDeviceName');
-      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      setTimeout(() => { inp.focus(); if (nameDraft === null) inp.select(); }, 30);
+      inp.oninput = () => { nameDraft = inp.value; };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('btnSaveName').click(); };
       document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
       document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
       document.getElementById('btnSaveName').onclick = () => {
@@ -1997,7 +2149,7 @@
   }
 
   document.getElementById('selfOrb').onclick = () => apiAction({ action: 'scan' }).then(() => showToast(T().scanningToast));
-  document.getElementById('selfNameBtn').onclick = () => { activeModal = 'rename'; renderModals(); };
+  document.getElementById('selfNameBtn').onclick = () => { nameDraft = null; activeModal = 'rename'; renderModals(); };
   document.getElementById('btnPickFiles').onclick = () => pickLocalFiles(false);
   document.getElementById('btnSendText').onclick = () => openTextSheet();
   document.getElementById('btnTurboQr').onclick = () => { activeModal = 'qr'; renderModals(); };
@@ -2017,11 +2169,13 @@
     } else if (e.key === 'Enter' && snap && snap.incoming && snap.incoming.length > 0) {
       // Someone who was writing when the question came up may not have seen it yet.
       if (promptOverTyping || e.repeat) return;
+      // On a button or a checkbox, Enter belongs to it.
+      if (document.activeElement?.closest?.('button, a, input, select, textarea, [role="button"]')) return;
       const inc = snap.incoming[0];
       const trust = document.getElementById('chkTrustSender')?.checked ?? false;
       apiAction({ action: 'answer_incoming', id: inc.id, accept: true, trust_sender: trust }).catch(() => {});
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (snap?.incoming.length || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
       if (hasNativeWindow()) {
         window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'paste_clipboard' }));
       }

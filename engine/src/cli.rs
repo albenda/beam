@@ -90,7 +90,11 @@ pub async fn quit_when_idle(state: SharedState) {
         if state.events_tx.receiver_count() > 0 {
             return;
         }
-        if !state.busy() && state.lock().last_request.elapsed() > Duration::from_secs(3) {
+        let quiet = {
+            let s = state.lock();
+            s.open_requests == 0 && s.last_request.elapsed() > Duration::from_secs(3)
+        };
+        if quiet && !state.busy() {
             state.quit.notify_one();
             return;
         }
@@ -351,7 +355,12 @@ async fn add(engine: &Engine, address: &str) -> Result<Value, String> {
 
 async fn devices(engine: &Engine) -> Result<(), String> {
     if engine.ours {
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        // Others need a moment to show up. Asking meanwhile keeps the engine from closing.
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(4) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            engine.state().await?;
+        }
     }
     let state = engine.state().await?;
     let peers = list(&state, "peers");
@@ -366,7 +375,10 @@ async fn devices(engine: &Engine) -> Result<(), String> {
 
 async fn last() -> Result<(), String> {
     // Texts live only as long as Beam runs, so there is no point in starting it.
-    let api = Running::find().await.ok_or("Beam is not running, and it keeps texts only while it runs.")?;
+    let api = Running::find()
+        .await
+        .filter(|api| api.version == env!("CARGO_PKG_VERSION"))
+        .ok_or("Beam is not running, and it keeps texts only while it runs.")?;
     let engine = Engine { api, ours: false };
     let state = engine.state().await?;
     let entry = list(&state, "history")
@@ -497,7 +509,10 @@ fn explain(code: &str) -> String {
         "stalled" => "The connection stopped responding.",
         "unreachable" => "That device can't be reached. Check its firewall.",
         "interrupted" => "The connection was cut.",
-        "disk_full" => "The disk is full.",
+        "disk_full" => "There is not enough room on this disk.",
+        "no_room" => "There is not enough room on that computer's disk.",
+        "nobody_there" => "Nobody answered on that computer.",
+        "bad_answer" => "That device gave an answer that Beam doesn't understand.",
         "no_permission" => "Beam may not read or write there.",
         "not_confirmed" => "The digits were not compared in time. Nothing was sent.",
         "wrong_device" => "Another device answered in its place. Nothing was sent.",
@@ -510,7 +525,7 @@ fn explain(code: &str) -> String {
         "address_gone" => "That address is not on the list.",
         "too_many_addresses" => "There are too many addresses already. Remove one first.",
         "" => "It did not work.",
-        other => return other.into(),
+        other => return other.chars().filter(|c| !c.is_control()).collect(),
     }
     .into()
 }
