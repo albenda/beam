@@ -1193,6 +1193,22 @@ fn attachment(name: &str) -> String {
     format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{encoded}")
 }
 
+/// Held while Beam starts, until others can find it. `None` if it can't be had, which must not
+/// keep Beam from starting.
+pub async fn start_lock() -> Option<std::fs::File> {
+    let dir = crate::state::config_dir();
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("start.lock")).ok()?;
+    for _ in 0..300 {
+        match file.try_lock() {
+            Ok(()) => return Some(file),
+            Err(std::fs::TryLockError::WouldBlock) => tokio::time::sleep(Duration::from_millis(50)).await,
+            Err(std::fs::TryLockError::Error(_)) => return None,
+        }
+    }
+    None
+}
+
 /// The window address of a copy of Beam that this user already runs. A copy of another version
 /// was left running by an update: it is closed, so that the new one takes its place.
 pub async fn running_window_url() -> Option<String> {

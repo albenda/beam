@@ -98,6 +98,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
 
+    // One at a time: two that start together would both find nobody running.
+    let starting = if demo_lang.is_none() { http_server::start_lock().await } else { None };
     // Clicking the icon again must bring the window back, not start a second engine.
     if demo_lang.is_none()
         && let Some(url) = http_server::running_window_url().await
@@ -138,6 +140,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if demo_lang.is_none() {
         http_server::write_session(ui_port, &key)?;
     }
+    drop(starting);
 
     // The full address holds the secret, so it stays out of logs, except in the demo.
     let shown = if demo_lang.is_some() { ui_url.clone() } else { format!("http://127.0.0.1:{ui_port}") };

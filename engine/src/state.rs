@@ -641,10 +641,15 @@ impl SharedState {
     pub fn load(turbo_port: u16) -> std::io::Result<Self> {
         let identity = Arc::new(Identity::load_or_generate(&config_dir())?);
         let cfg_file = config_path();
-        let mut cfg: SavedConfig = std::fs::read_to_string(&cfg_file)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let mut cfg: SavedConfig = match std::fs::read_to_string(&cfg_file).map(|s| serde_json::from_str(&s)) {
+            Ok(Ok(cfg)) => cfg,
+            // The defaults are about to be saved in its place, so what is there is kept aside.
+            Ok(Err(_)) => {
+                let _ = std::fs::rename(&cfg_file, cfg_file.with_extension("json.unreadable"));
+                SavedConfig::default()
+            }
+            Err(_) => SavedConfig::default(),
+        };
         // Versions before 3 trusted devices by name, which anyone could copy. Drop those.
         cfg.contacts.retain(|key, _| {
             key.strip_prefix("lan:").is_some_and(identity::is_fingerprint)

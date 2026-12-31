@@ -966,3 +966,33 @@ fn a_mac_stays_awake_only_while_files_move() {
     a.transfer("completed");
     wait("the Mac to be let go", || (!awake()).then_some(()));
 }
+
+/// Two commands at once with Beam closed: one engine starts, and nothing that was saved is lost.
+#[test]
+fn starting_twice_at_once_loses_nothing() {
+    let discovery = free_udp_port();
+    for _ in 0..6 {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["config", "downloads"] {
+            std::fs::create_dir_all(dir.path().join(name)).unwrap();
+        }
+        let friend = format!("lan:{}", "a1".repeat(32));
+        let config = dir.path().join("config/config.json");
+        std::fs::write(&config, json!({ "device_name": "Mine", "contacts": { &friend: "Friend" } }).to_string()).unwrap();
+        let mut all: Vec<Child> = (0..4).map(|_| Beam::command(dir.path(), discovery).spawn().unwrap()).collect();
+        let started = Instant::now();
+        while all.len() > 1 && started.elapsed() < Duration::from_secs(20) {
+            all.retain_mut(|c| c.try_wait().unwrap().is_none());
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let stayed = all.iter_mut().filter_map(|c| c.try_wait().unwrap().is_none().then_some(())).count();
+        for c in &mut all {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        assert_eq!(stayed, 1);
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+        assert_eq!((&saved["device_name"], &saved["contacts"][&friend]), (&json!("Mine"), &json!("Friend")));
+    }
+}
