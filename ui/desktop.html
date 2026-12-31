@@ -29,7 +29,8 @@
     --spring: cubic-bezier(0.22, 1, 0.36, 1);
   }
   [data-theme="dark"] {
-    --canvas: #161618;
+    color-scheme: dark;
+    --canvas: #141416;
     --surface: #242427;
     --raised: #2A2A2E;
     --fill: rgba(255, 255, 255, 0.075);
@@ -264,6 +265,7 @@
   .island-code { text-align: center; padding: 0 4px 0 12px; border-inline-start: 1px solid var(--line); }
   .island-code small { display: block; font-size: 11px; color: var(--ink-3); }
   .island-code b { font-size: 20px; font-weight: 650; letter-spacing: 0.03em; }
+  .island-text { font-size: 13.5px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; unicode-bidi: plaintext; overflow-wrap: anywhere; user-select: text; cursor: text; }
   .progress-track { height: 5px; border-radius: 3px; background: var(--fill-strong); overflow: hidden; }
   .progress-fill { height: 100%; border-radius: 3px; background: var(--accent); transform-origin: left; transition: transform 110ms linear; }
   [dir="rtl"] .progress-fill { transform-origin: right; }
@@ -304,7 +306,20 @@
     width: 100%; height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px;
     background: var(--fill); color: var(--ink); font: inherit; font-size: 14px; outline: none; user-select: text;
   }
+  textarea.text-input { height: auto; min-height: 132px; max-height: 40vh; padding: 11px 14px; line-height: 1.5; resize: none; overflow-wrap: anywhere; }
+  /* The system's own list button ignores the theme, so on a dark sheet it was white on white. */
+  select.text-input {
+    appearance: none; -webkit-appearance: none; padding-inline-end: 38px; cursor: pointer; text-overflow: ellipsis;
+    background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2385858C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E") no-repeat right 14px center / 13px;
+  }
+  [dir="rtl"] select.text-input { background-position: left 14px center; }
+  select.text-input option { background: var(--raised); color: var(--ink); }
   .text-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .field-error { font-size: 12.5px; line-height: 1.5; color: var(--bad); }
+  .whole-text {
+    max-height: 46vh; overflow-y: auto; padding: 12px 14px; border-radius: 12px; background: var(--fill);
+    font-size: 14px; line-height: 1.55; white-space: pre-wrap; unicode-bidi: plaintext; overflow-wrap: anywhere; user-select: text; cursor: text;
+  }
   .note { font-size: 12px; line-height: 1.5; color: var(--ink-3); }
   .qr-frame { align-self: center; padding: 14px; border-radius: 18px; background: #FFF; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); line-height: 0; }
 
@@ -312,6 +327,8 @@
   .group { border-radius: 14px; background: var(--fill); overflow: hidden; flex-shrink: 0; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 8px 14px; }
   .row + .row { border-top: 1px solid var(--line); }
+  #incomingSheetCard:focus { outline: none; }
+  .row-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .row-text { min-width: 0; font-weight: 550; }
   .row-text small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; line-height: 1.45; color: var(--ink-3); }
   .row-text small b { color: var(--ink-2); font-weight: 600; }
@@ -338,6 +355,7 @@
   .hist-info { flex: 1; min-width: 0; }
   .hist-name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hist-meta { font-size: 12px; color: var(--ink-3); }
+  .hist-thumb .icon { width: 21px; height: 21px; }
   .hist-btns { display: flex; gap: 4px; }
 
   .drop-veil {
@@ -355,6 +373,144 @@
   [dir="rtl"] .history-drawer { animation-name: slide-rtl; }
   @keyframes slide-rtl { from { opacity: 0; translate: -30px 0; } }
 
+  /* ---------- Glass (glass.js draws it; this is what stands on it) ---------- */
+  .glass-lower, .glass-upper { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .glass-lower { z-index: 0; display: none; }
+  .glass-upper { position: fixed; z-index: 45; }
+  .gl .glass-lower { display: block; }
+  .gl .radar-ring, .gl .radar-pulse { display: none; }
+  .gl [data-glass] { background: none; box-shadow: none; }
+  .gl .scrim, .gl .drawer-scrim { background: none; }
+  .gl .stage-hint { background: none; }
+  .gl .drop-veil { z-index: 46; }
+
+  :root {
+    --well: rgba(255, 255, 255, 0.55); --well-line: rgba(20, 30, 60, 0.13);
+    --key: rgba(255, 255, 255, 0.62); --key-hover: rgba(255, 255, 255, 0.92);
+    --key-rim: inset 0 0 0 0.5px rgba(20, 30, 60, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 3px rgba(20, 30, 60, 0.10);
+    --blue: linear-gradient(#2F7BF5, #135FE0); --blue-hover: linear-gradient(#4389F8, #1A68EA);
+    --blue-rim: inset 0 0 0 0.5px rgba(0, 40, 130, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px -6px rgba(19, 95, 224, 0.55);
+  }
+  [data-theme="dark"] {
+    --well: rgba(0, 0, 0, 0.26); --well-line: rgba(255, 255, 255, 0.10);
+    --key: rgba(255, 255, 255, 0.10); --key-hover: rgba(255, 255, 255, 0.17);
+    --key-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.25);
+    --blue: linear-gradient(#4A8FFA, #2A71EE); --blue-hover: linear-gradient(#5E9CFB, #377CF3);
+    --blue-rim: inset 0 0 0 0.5px rgba(160, 200, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 20px -8px rgba(42, 113, 238, 0.9);
+  }
+
+  /* The layout of the main screen */
+  .topbar { padding-top: 16px; }
+  .top-actions { padding: 3px; border-radius: 999px; gap: 0; }
+  .top-actions .btn { height: 32px; }
+  .gl .top-actions .btn:hover { background: var(--fill); }
+  .top-actions .btn-round { width: 34px; }
+  .corner .btn { height: 42px; padding: 0 19px; font-size: 14px; }
+  .corner { gap: 10px; }
+  .gl .corner .btn:hover:not(:disabled), .gl .corner .btn:active:not(:disabled) { background: none; transform: none; }
+  .avatar-wrap { width: 128px; height: 128px; margin-bottom: 8px; }
+  .progress-ring-svg { width: 128px; height: 128px; }
+  .peer-card { width: 164px; }
+  .device-art { width: 90px; height: 90px; transition: transform 320ms var(--spring); }
+  .self-orb { width: 84px; height: 84px; }
+  .self-orb img { width: 60px; height: 60px; transition: transform 320ms var(--spring); }
+  .gl .peer-card { animation-name: show; }
+  .gl .peer-card:hover .avatar-circle, .gl .peer-card:active .avatar-circle, .gl .peer-card.drop-target .avatar-circle, .gl .self-orb:hover { transform: none; }
+  .gl .peer-card.drop-target .avatar-circle { box-shadow: 0 0 0 2.5px var(--accent); }
+  .gl .peer-card:hover .device-art, .gl .self-orb:hover img { transform: scale(1.06); }
+  .gl .peer-card:active .device-art, .gl .self-orb:active img { transform: scale(0.95); }
+  .peer-card:focus-visible { outline-offset: -4px; border-radius: 26px; }
+  .peer-trust-btn { background: var(--key); box-shadow: var(--key-rim); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--ink-2); }
+  @keyframes show { from { opacity: 0; } }
+
+  /* A transfer, and a text that arrived */
+  .self-name { transition: opacity 160ms; }
+  /* Many devices: smaller, so two rows fit; more than that scroll under a soft edge. */
+  .many .peer-card { width: 128px; padding: 4px 4px 2px; }
+  .many .avatar-wrap, .many .progress-ring-svg { width: 86px; height: 86px; }
+  .many .avatar-wrap { margin-bottom: 4px; }
+  .many .avatar-circle { inset: 4.5px; }
+  .many .device-art { width: 56px; height: 56px; }
+  .many .peer-trust-btn { top: 2px; inset-inline-end: 16px; transform: scale(0.86); }
+  .peers-arena.many { gap: 6px 12px; }
+  .peers-arena.scrolls { align-content: flex-start; padding-block: 14px; -webkit-mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); }
+  .gl .empty .btn { background: none; box-shadow: none; }
+  .choosing .self-name { opacity: 0; }
+  .transfer-island { width: min(620px, calc(100vw - 36px)); bottom: 170px; border-radius: 26px; padding: 14px 16px; gap: 14px; }
+  .gl .transfer-island, .gl .queued-banner, .gl .toast-pill { animation: show 260ms ease 60ms both; }
+  .island-thumb, .hist-thumb { background: var(--key); box-shadow: var(--key-rim); color: var(--ink-2); border-radius: 13px; }
+  .island-thumb img { border-radius: inherit; }
+  .island-title { font-size: 14.5px; }
+  .island-meta, .island-speed { color: var(--ink-2); font-size: 12.5px; }
+  .island-code b { font-size: 22px; }
+  .progress-track { height: 6px; background: var(--well-line); }
+  .progress-fill { background: linear-gradient(90deg, #2F7BF5, #6FB0FF); }
+  [dir="rtl"] .progress-fill { background: linear-gradient(270deg, #2F7BF5, #6FB0FF); }
+  .progress-fill.done { background: var(--good); }
+  .text-note { align-items: flex-end; padding: 15px 16px 15px 20px; }
+  [dir="rtl"] .text-note { padding: 15px 20px 15px 16px; }
+  .note-from { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+  .note-from .icon { width: 15px; height: 15px; }
+  .note-from span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .island-text { font-size: 16.5px; font-weight: 500; line-height: 1.42; -webkit-line-clamp: 3; }
+  .text-note .btn { height: 36px; } .text-note .btn-round { width: 36px; } .text-note .btn-round .icon { width: 16px; }
+
+  /* Buttons that stand on a panel */
+  .glass-sheet .btn, .history-drawer .btn, .transfer-island .btn { background: var(--key); box-shadow: var(--key-rim); }
+  .glass-sheet .btn:hover:not(:disabled), .history-drawer .btn:hover:not(:disabled), .transfer-island .btn:hover:not(:disabled) { background: var(--key-hover); }
+  .glass-sheet .btn-primary, .history-drawer .btn-primary, .transfer-island .btn-primary { background: var(--blue); box-shadow: var(--blue-rim); }
+  .glass-sheet .btn-primary:hover:not(:disabled), .history-drawer .btn-primary:hover:not(:disabled), .transfer-island .btn-primary:hover:not(:disabled) { background: var(--blue-hover); }
+  .glass-sheet .btn-quiet, .history-drawer .btn-quiet { background: none; box-shadow: none; }
+
+  /* Sheets */
+  .glass-sheet { border-radius: 34px; padding: 26px; gap: 16px; scrollbar-width: none; }
+  .glass-sheet::-webkit-scrollbar, .drawer-list::-webkit-scrollbar { display: none; }
+  .gl .glass-sheet, .gl .history-drawer, .gl .menu { animation: none; }
+  .gl .glass-sheet > *, .gl .history-drawer > *, .gl .menu > * { animation: settle 320ms var(--spring) 180ms both; }
+  @keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+  .offer-title { font-size: 20px; }
+  .offer-sub { font-size: 13.5px; }
+  .offer-from .avatar-circle { width: 84px; height: 84px; background: var(--key); box-shadow: var(--key-rim); }
+  .offer-from .device-art { width: 66px; height: 66px; }
+  .pair-code-box { padding: 14px 18px; border-radius: 20px; background: var(--well); box-shadow: inset 0 0 0 0.5px var(--well-line), inset 0 1px 4px rgba(0, 0, 0, 0.10); }
+  .pair-code { font-size: 32px; letter-spacing: 0.03em; }
+  .offer-files-list, .whole-text, .group { background: var(--well); box-shadow: inset 0 0 0 0.5px var(--well-line); border-radius: 18px; }
+  .offer-preview-box { border-radius: 20px; }
+  .sheet-actions .btn { height: 46px; font-size: 14.5px; }
+  .trust-check-row input {
+    appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin: 0; flex: none; border-radius: 7px; cursor: pointer;
+    background: var(--well); box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  }
+  .trust-check-row input:checked { box-shadow: none; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 14px no-repeat; }
+  .text-input { border: 0; border-radius: 16px; height: 46px; background: var(--well); box-shadow: inset 0 0 0 0.5px var(--well-line), inset 0 1px 4px rgba(0, 0, 0, 0.10); transition: box-shadow 140ms ease; }
+  .text-input::placeholder { color: var(--ink-3); opacity: 1; }
+  .text-input:focus { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px var(--accent-soft); }
+  textarea.text-input { font-size: 15.5px; padding: 13px 16px; min-height: 128px; }
+  .big-input { height: 56px; font-size: 22px; font-weight: 550; text-align: center; font-variant-numeric: tabular-nums; }
+  .to-row { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-weight: 500; }
+  .to-list { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-height: 96px; overflow-y: auto; }
+  .to-chip {
+    display: inline-flex; align-items: center; gap: 7px; max-width: 210px; height: 40px; border: 0; border-radius: 20px; padding-inline: 7px 15px;
+    background: var(--key); box-shadow: var(--key-rim); font-weight: 550; cursor: pointer; transition: background-color 140ms ease;
+  }
+  .to-chip:hover { background: var(--key-hover); }
+  .to-chip img { width: 30px; height: 30px; }
+  .to-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .to-chip[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+  .seg-btn.active { background: var(--key-hover); box-shadow: var(--key-rim); }
+  .segmented { background: var(--well); box-shadow: inset 0 0 0 0.5px var(--well-line); border-radius: 999px; }
+  .seg-btn { border-radius: 999px; }
+
+  /* Recent, the menu, short messages */
+  .drawer-scrim { padding: 12px; }
+  .history-drawer { border-radius: 30px; }
+  .drawer-list { scrollbar-width: none; }
+  .menu { position: fixed; bottom: 46px; z-index: 61; padding: 7px; border-radius: 22px; }
+  .menu button { border-radius: 15px; padding: 9px 11px; }
+  .toast-pill { padding: 11px 20px; }
+  .gl .toast-pill[data-glass] { color: var(--ink); }
+  .toast-pill:not([data-glass]) { background: var(--ink); color: var(--canvas); }
+
   @media (max-width: 760px) { .corner .label { display: none; } .corner .btn { width: 40px; padding: 0; } .corner.end .btn { width: auto; padding: 0 16px; } .corner.end .label { display: inline; } }
   @media (max-height: 560px) { .peers-arena { bottom: 150px; } .has-transfer .peers-arena { bottom: 210px; } .self-orb { width: 54px; height: 54px; margin-bottom: 4px; } .self-orb img { width: 38px; height: 38px; } .transfer-island { bottom: 128px; } .radar-ring, .radar-pulse { bottom: 92px; } }
   @media (prefers-reduced-motion: reduce) {
@@ -366,9 +522,10 @@
 <body>
 <input type="file" id="browserFilePicker" multiple style="display:none" />
 <div class="app-shell" id="app">
+  <canvas class="glass-lower" id="glassLower" aria-hidden="true"></canvas>
   <header class="topbar">
-    <div class="brand"><img src="/assets/beam.svg" alt="" /><span>Beam</span></div>
-    <div class="top-actions">
+    <div class="brand"><img src="/assets/devices/beam.webp" alt="" /><span>Beam</span></div>
+    <div class="top-actions" id="topActions" data-glass="pill">
       <button class="btn btn-quiet" id="btnHistory">
         <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
         <span id="lblRecent"></span>
@@ -391,48 +548,82 @@
 
     <div class="stage-header">
       <div id="queuedBannerSlot"></div>
-      <div class="stage-hint" id="stageHint"></div>
+      <div class="stage-hint" id="stageHint" data-quiet></div>
     </div>
     <div class="peers-arena" id="peersArena"></div>
     <div id="transferIslandSlot"></div>
 
     <div class="self-node">
-      <button class="self-orb" id="selfOrb"><img id="selfArt" src="/assets/devices/desktop.png" alt="" /></button>
+      <button class="self-orb" id="selfOrb" data-glass="disc" data-origin><img id="selfArt" src="/assets/devices/desktop.webp" alt="" /></button>
       <button class="self-name bidi-auto" id="selfNameBtn"></button>
       <button class="self-visible" id="btnVisible" aria-haspopup="menu">
         <span id="selfVisibleText"></span>
         <svg class="icon" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
       </button>
-      <div id="menuSlot"></div>
     </div>
   </main>
 
   <div class="corner start">
-    <button class="btn" id="btnTurboQr">
+    <button class="btn" id="btnTurboQr" data-glass="pill">
       <svg class="icon" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M11 18h2"/></svg>
       <span class="label" id="lblPhone"></span>
     </button>
-    <button class="btn" id="btnSendUrl">
-      <svg class="icon" viewBox="0 0 24 24"><path d="M10 13.5a4.5 4.5 0 0 0 6.6.3l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4L11.4 6.2"/><path d="M14 10.5a4.5 4.5 0 0 0-6.6-.3l-2.6 2.6a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4"/></svg>
-      <span class="label" id="lblLink"></span>
+    <button class="btn" id="btnSendText" data-glass="pill">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>
+      <span class="label" id="lblText"></span>
     </button>
   </div>
   <div class="corner end">
-    <button class="btn btn-primary" id="btnPickFiles"><span class="label" id="lblSendFiles"></span></button>
+    <button class="btn btn-primary" id="btnPickFiles" data-glass="primary"><span class="label" id="lblSendFiles"></span></button>
   </div>
 </div>
 
+<canvas class="glass-upper" id="glassUpper" aria-hidden="true" style="display:none"></canvas>
+<div id="menuSlot"></div>
 <div id="modalSlot"></div>
 <div id="drawerSlot"></div>
 <div id="dropVeil" class="drop-veil" style="display:none">Drop files to send via Beam</div>
-<div class="toast-stack" id="toastStack"></div>
+<div class="toast-stack" id="toastStack" role="status" aria-live="polite"></div>
 
 <script src="/assets/qrcode.min.js"></script>
+<script src="/glass.js"></script>
 <script>
 (() => {
   const I18N = {
     en: {
       cancelled: 'Cancelled',
+      textBtn: 'Text',
+      textTitle: 'Send a text or a link',
+      textSub: 'It appears on the other device with a Copy button',
+      textPlaceholder: 'Write or paste here',
+      textTo: 'To',
+      textAsLink: 'This is a link, so it gets an Open button there.',
+      textBig: 'This is long, so it arrives as a text file.',
+      textTooBig: 'This is too long. Save it as a file and send the file.',
+      textChoose: 'Choose a device',
+      aText: 'a text',
+      textPrompt: 'After you accept, it appears here with a Copy button',
+      textReceived: 'Text received ✓',
+      textAsFile: 'Delivered as a text file ✓',
+      textChars: (n) => `${n.toLocaleString('en')} characters`,
+      textRead: 'Show the whole text',
+      textCopied: 'Copied. You can paste it anywhere',
+      textFrom: (n) => `Text from <bdi>${n}</bdi>`,
+      textTo2: (n) => `Text to <bdi>${n}</bdi>`,
+      copyFailed: 'The text could not be copied. Select it and copy it yourself',
+      dismiss: 'Close',
+      noRecentNote: 'Texts stay in this list only while Beam is running.',
+      byAddress: 'Connect by address',
+      addressTitle: 'Connect by address',
+      addressSub: 'For a computer that has Beam open and does not show up by itself. It is enough to do this on one of the two.',
+      addressHere: (ip) => `The address of this computer is <bdi dir="ltr"><b>${ip}</b></bdi>`,
+      addressAdd: 'Connect',
+      addressLooking: 'Looking…',
+      addressFound: (n) => `Connected to ${n}`,
+      addressRow: 'A computer that does not show up',
+      addressOnline: (n) => `<bdi>${n}</bdi> answers there`,
+      addressOffline: 'Nobody answers there right now',
+      remove: 'Remove',
       cancelTransfer: 'Cancel transfer',
       quit: 'Quit Beam',
       lanModel: 'On your network',
@@ -444,6 +635,15 @@
       notifyIncoming: (n) => `${n} wants to share`,
       notifyDone: (n) => `Received from ${n}`,
       errors: {
+        text_alone: 'A text goes on its own, without files',
+        bad_address: 'That is not an address. It looks like 192.168.1.20',
+        address_not_found: 'No computer has that name on this network',
+        own_address: 'That is this computer itself. Write the address of the other one, as it appears in Beam there',
+        not_trusted: 'That computer is not trusted',
+        no_answer: 'No Beam answers there. Check that it is open and visible on that computer',
+        address_while_off: 'This computer is not visible, so the other one cannot answer it. Turn that on first',
+        address_gone: 'That address is no longer on the list',
+        too_many_addresses: 'There are too many addresses. Remove one first',
         prompt_gone: 'This request was already answered or has expired',
         peer_gone: 'That device is no longer in range',
         nothing_to_send: 'Nothing to send',
@@ -457,15 +657,19 @@
         withdrawn: 'The sender gave up',
         stalled: 'The connection stopped responding',
         unreachable: 'Could not reach that device. Check its firewall',
+        bad_answer: 'That device gave an answer that Beam does not understand',
+        no_room: 'There is not enough room on the other disk',
+        nobody_there: 'Nobody answered there',
+        folder_gone: 'That folder is not there',
+        no_chooser: 'The window for choosing a folder did not open',
         interrupted: 'The connection was cut',
-        disk_full: 'The disk is full',
+        disk_full: 'There is not enough room on this disk',
         no_permission: 'Beam may not write there',
         not_confirmed: 'The codes were not compared in time. Nothing was sent',
         wrong_device: 'Another device answered in its place. Nothing was sent',
         file_changed: 'The file changed while it was being sent',
       },
       sendFiles: 'Send files',
-      link: 'Link',
       recent: 'Recent',
       autoAll: 'Accept all',
       autoTrusted: 'Trusted',
@@ -493,10 +697,20 @@
       trustAdded: (n) => `${n} added to Trusted Devices`,
       trustRemoved: (n) => `${n} removed from Trusted Devices`,
       almostDone: 'Almost done',
-      etaSecs: (s) => `~${s}s left`,
+      etaLeft: (s) => s < 60 ? `~${s} s left` : s < 5400 ? `~${Math.round(s / 60)} min left` : `~${(s / 3600).toFixed(1).replace('.0', '')} h left`,
+      retryBtn: 'Try again',
+      moreMoving: (n) => `${n} more in progress`,
+      preparing: 'Reading the file…',
       fromPeer: (n) => `From <bdi>${n}</bdi>`,
       toPeer: (n) => `To <bdi>${n}</bdi>`,
       savedDownloads: 'Saved to Downloads ✓',
+      savedFolder: (f) => `Saved to ${f} ✓`,
+      savesToFolder: (f) => `Saves to <bdi>${f}</bdi>`,
+      chooseBtn: 'Change',
+      toDownloads: 'Reset',
+      folderSet: 'Received files will go there',
+      folderMissing: (f) => `<bdi dir="ltr">${f}</bdi> is not there right now, so files go to Downloads.`,
+      textFirstLink: 'The codes were not compared yet, so this link waits for that and arrives as a text.',
       sentSuccess: 'Delivered ✓',
       openBtn: 'Open',
       folderBtn: 'In Folder',
@@ -513,8 +727,6 @@
       addFilesBtn: 'Add files',
       noStaged: 'No files yet. You can also drop them on this window.',
       stagedAddedToast: 'Ready to download on the phone',
-      urlTitle: 'Send a link',
-      urlSub: 'The other device shows it with an Open button',
       urlNoPeers: 'No device in range yet.',
       sendLinkBtn: 'Send',
       renameTitle: 'Name of this computer',
@@ -558,6 +770,10 @@
       },
       macRow: 'Show Beam computers in AirDrop',
       macHelp: 'This Mac\'s own AirDrop will also list Linux and Windows computers with Beam on your network. Finder restarts for a moment.',
+      agentsRow: 'AI agents',
+      agentsHelp: 'Claude Code, or another agent on this computer, can pass messages and files to the computers you trust. Run this once in Terminal:',
+      agentsMove: 'First drag Beam to Applications and open it from there. Then the command for it appears here.',
+      agentTag: 'AI agent',
       fromMacRow: 'From a Mac without Beam',
       fromMacHelp: (n) => `Experimental. Paste this once in Terminal on the Mac, and its AirDrop should list <b>${n}</b> when both are on the same network.`,
       copy: 'Copy',
@@ -565,6 +781,38 @@
     },
     he: {
       cancelled: 'בוטל',
+      textBtn: 'טקסט',
+      textTitle: 'שליחת טקסט או קישור',
+      textSub: 'במכשיר השני הוא מופיע עם כפתור העתקה',
+      textPlaceholder: 'כותבים או מדביקים כאן',
+      textTo: 'אל',
+      textAsLink: 'זה קישור, ולכן יופיע שם כפתור פתיחה.',
+      textBig: 'הטקסט ארוך, ולכן הוא יגיע כקובץ טקסט.',
+      textTooBig: 'הטקסט ארוך מדי. כדאי לשמור אותו כקובץ ולשלוח את הקובץ.',
+      textChoose: 'בחירת מכשיר',
+      aText: 'טקסט',
+      textPrompt: 'אחרי האישור הוא מופיע כאן עם כפתור העתקה',
+      textReceived: 'התקבל טקסט ✓',
+      textAsFile: 'נשלח כקובץ טקסט ✓',
+      textChars: (n) => `${n.toLocaleString('en')} תווים`,
+      textRead: 'הצגת הטקסט המלא',
+      textCopied: 'הועתק. אפשר להדביק בכל מקום',
+      textFrom: (n) => `טקסט מ־<bdi>${n}</bdi>`,
+      textTo2: (n) => `טקסט אל <bdi>${n}</bdi>`,
+      copyFailed: 'ההעתקה לא הצליחה. אפשר לסמן את הטקסט ולהעתיק ידנית',
+      dismiss: 'סגירה',
+      noRecentNote: 'טקסטים נשארים ברשימה רק כל עוד Beam פועל.',
+      byAddress: 'חיבור לפי כתובת',
+      addressTitle: 'חיבור לפי כתובת',
+      addressSub: 'למחשב שבו Beam פתוח והוא לא מופיע מעצמו. מספיק לעשות את זה באחד משני המחשבים.',
+      addressHere: (ip) => `הכתובת של המחשב הזה היא <bdi dir="ltr"><b>${ip}</b></bdi>`,
+      addressAdd: 'חיבור',
+      addressLooking: 'מחפש…',
+      addressFound: (n) => `מחובר אל ${n}`,
+      addressRow: 'מחשב שלא מופיע',
+      addressOnline: (n) => `<bdi>${n}</bdi> עונה שם`,
+      addressOffline: 'אף אחד לא עונה שם כרגע',
+      remove: 'הסרה',
       cancelTransfer: 'ביטול ההעברה',
       quit: 'סגירת Beam',
       lanModel: 'ברשת שלך',
@@ -576,6 +824,15 @@
       notifyIncoming: (n) => `בקשת שיתוף מ־${n}`,
       notifyDone: (n) => `התקבל מ־${n}`,
       errors: {
+        text_alone: 'טקסט נשלח לבדו, בלי קבצים',
+        bad_address: 'זאת לא כתובת. כתובת נראית כמו 192.168.1.20',
+        address_not_found: 'אין ברשת הזאת מחשב בשם הזה',
+        own_address: 'זה המחשב הזה עצמו. צריך את הכתובת של המחשב השני, כמו שהיא מופיעה שם ב־Beam',
+        not_trusted: 'המחשב הזה לא מסומן כמוכר',
+        no_answer: 'אף Beam לא עונה שם. כדאי לבדוק שהוא פתוח וגלוי במחשב ההוא',
+        address_while_off: 'המחשב הזה לא גלוי, ולכן השני לא יכול לענות לו. קודם מפעילים את זה',
+        address_gone: 'הכתובת כבר לא ברשימה',
+        too_many_addresses: 'יש יותר מדי כתובות. קודם מסירים אחת',
         prompt_gone: 'הבקשה כבר נענתה או שפג הזמן',
         peer_gone: 'המכשיר כבר לא בטווח',
         nothing_to_send: 'אין מה לשלוח',
@@ -589,15 +846,19 @@
         withdrawn: 'השולח ביטל',
         stalled: 'החיבור הפסיק להגיב',
         unreachable: 'אין גישה למכשיר. כדאי לבדוק את חומת האש שלו',
+        bad_answer: 'המכשיר ענה משהו ש־Beam לא מבין',
+        no_room: 'אין מספיק מקום בדיסק השני',
+        nobody_there: 'אף אחד לא ענה שם',
+        folder_gone: 'התיקייה הזאת לא קיימת',
+        no_chooser: 'חלון בחירת התיקייה לא נפתח',
         interrupted: 'החיבור נותק',
-        disk_full: 'הדיסק מלא',
+        disk_full: 'אין מספיק מקום בדיסק הזה',
         no_permission: 'אין ל־Beam הרשאה לכתוב לשם',
         not_confirmed: 'הקודים לא הושוו בזמן. שום דבר לא נשלח',
         wrong_device: 'מכשיר אחר ענה במקומו. שום דבר לא נשלח',
         file_changed: 'הקובץ השתנה בזמן השליחה',
       },
       sendFiles: 'שליחת קבצים',
-      link: 'קישור',
       recent: 'אחרונים',
       autoAll: 'לקבל הכול',
       autoTrusted: 'מוכרים',
@@ -625,10 +886,20 @@
       trustAdded: (n) => `${n} נוסף למכשירים מוכרים`,
       trustRemoved: (n) => `${n} הוסר ממכשירים מוכרים`,
       almostDone: 'כמעט הסתיים',
-      etaSecs: (s) => `כ־${s} שניות`,
+      etaLeft: (s) => s < 60 ? `עוד כ־${s} שניות` : s < 90 ? 'עוד כדקה' : s < 5400 ? `עוד כ־${Math.round(s / 60)} דקות` : `עוד כ־${(s / 3600).toFixed(1).replace('.0', '')} שעות`,
+      retryBtn: 'ניסיון חוזר',
+      moreMoving: (n) => n === 1 ? 'יש עוד העברה אחת' : `יש עוד ${n} העברות`,
+      preparing: 'הקובץ נקרא…',
       fromPeer: (n) => `מאת <bdi>${n}</bdi>`,
       toPeer: (n) => `אל <bdi>${n}</bdi>`,
       savedDownloads: 'נשמר בהורדות ✓',
+      savedFolder: (f) => `נשמר ב־${f} ✓`,
+      savesToFolder: (f) => `יישמר ב־<bdi>${f}</bdi>`,
+      chooseBtn: 'שינוי',
+      toDownloads: 'חזרה להורדות',
+      folderSet: 'הקבצים שיגיעו יישמרו שם',
+      folderMissing: (f) => `<bdi dir="ltr">${f}</bdi> לא זמינה כרגע, ולכן קבצים נשמרים בהורדות.`,
+      textFirstLink: 'הקודים עוד לא הושוו, ולכן הקישור מחכה להשוואה ומגיע כטקסט.',
       sentSuccess: 'נשלח בהצלחה ✓',
       openBtn: 'פתיחה',
       folderBtn: 'בתיקייה',
@@ -645,8 +916,6 @@
       addFilesBtn: 'הוספת קבצים',
       noStaged: 'עדיין אין כאן קבצים. אפשר גם לגרור אותם לחלון.',
       stagedAddedToast: 'מוכן להורדה בטלפון',
-      urlTitle: 'שליחת קישור',
-      urlSub: 'במכשיר השני הוא מופיע עם כפתור פתיחה',
       urlNoPeers: 'עדיין אין מכשיר בטווח.',
       sendLinkBtn: 'שליחה',
       renameTitle: 'שם המחשב',
@@ -690,6 +959,10 @@
       },
       macRow: 'להציג ב־AirDrop מחשבים עם Beam',
       macHelp: 'ה־AirDrop של המק הזה יראה גם מחשבי Linux ו־Windows עם Beam ברשת שלך. ה־Finder ייסגר וייפתח לרגע.',
+      agentsRow: 'סוכני AI',
+      agentsHelp: 'Claude Code, או סוכן אחר במחשב הזה, יכול להעביר הודעות וקבצים למחשבים שסימנת כמוכרים. מריצים את הפקודה הזאת פעם אחת ב־Terminal:',
+      agentsMove: 'קודם גוררים את Beam ל־Applications ופותחים אותה משם. אז תופיע כאן הפקודה לחיבור.',
+      agentTag: 'סוכן AI',
       fromMacRow: 'ממק שאין בו Beam',
       fromMacHelp: (n) => `ניסיוני. מדביקים את זה פעם אחת ב־Terminal של המק, וה־AirDrop שלו אמור להראות את <b>${n}</b> כששניהם באותה רשת.`,
       copy: 'העתקה',
@@ -754,23 +1027,26 @@
 
   function deviceArtPath(kind) {
     const known = ['iphone', 'ipad', 'macbook', 'mac'].includes(kind);
-    return `/assets/devices/${known ? kind : 'desktop'}.png`;
+    return `/assets/devices/${known ? kind : 'desktop'}.webp`;
   }
 
   function deviceSvg(kind, cls = 'device-art') {
     return `<img class="${cls}" src="${deviceArtPath(kind)}" alt="" />`;
   }
 
+  let toasts = 0;
   function showToast(msg) {
     const stack = document.getElementById('toastStack');
     const el = document.createElement('div');
     el.className = 'toast-pill';
     el.textContent = msg;
+    // Over an open sheet a message stays an ordinary one: its glass would lie under the sheet's words.
+    if (!activeModal && !drawerOpen && !snap?.incoming.length) { el.dataset.glass = 'toast'; el.dataset.piece = `toast-${++toasts}`; }
     stack.appendChild(el);
     setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 3200);
   }
 
-  async function apiAction(payload) {
+  async function apiAction(payload, quiet = false) {
     const res = await fetch('/api/action', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -778,7 +1054,7 @@
     });
     const data = await res.json();
     if (!data.ok) {
-      showToast(errText(data.error));
+      if (!quiet) showToast(errText(data.error));
       throw new Error(data.error);
     }
     return data;
@@ -790,6 +1066,11 @@
   let drawerOpen = false;
   let hoveredPeerId = null;
   let browserPickMode = 'send';
+  let addressDraft = '';  // the same for an address and for a name
+  let nameDraft = null;
+  let draft = '';        // what was written in the text sheet and not sent yet
+  let textTarget = null; // the device that the last text went to
+  let readId = null;     // the text that is open in full
   let pickTarget = null; // the device that was clicked, kept while the file dialog is open
 
   function curLang() {
@@ -832,6 +1113,83 @@
     sendOrQueue(paths, target);
   };
 
+  // A copied text that was pasted into the window: the person sees it before it goes anywhere.
+  window.beamReceiveNativeText = (text) => openTextSheet(text, hoveredPeerId);
+  // The answer of the system's own window for choosing a folder.
+  window.beamReceiveNativeFolder = (path) => {
+    if (typeof path !== 'string' || !path) return;
+    apiAction({ action: 'set_settings', save_dir: path }).then(() => showToast(T().folderSet)).catch(() => {});
+  };
+
+  function openTextSheet(text, target) {
+    if (snap?.incoming.length) return; // a question is on screen, and must be answered first
+    const pasted = typeof text === 'string' && text.trim() ? text : '';
+    const box = activeModal === 'text' && document.getElementById('inpText');
+    if (pasted && box) {
+      // Someone is in the middle of writing: this joins what is there.
+      box.setRangeText(pasted, box.selectionStart, box.selectionEnd, 'end');
+      box.focus();
+      box.oninput();
+      return;
+    }
+    if (pasted) draft = pasted;
+    if (target) textTarget = target;
+    activeModal = 'text';
+    document.getElementById('textModalCard')?.remove();
+    renderModals();
+  }
+
+  // The state holds only the beginning of a long text. The rest is fetched when it is first
+  // shown, so that it is here when Copy is clicked: a browser lets a page copy only at once.
+  const wholeTexts = new Map();
+  function wholeText(entry) {
+    if (!entry.text.cut) return entry.text.preview;
+    if (!wholeTexts.has(entry.id)) {
+      wholeTexts.set(entry.id, null);
+      fetch(`/api/text?${new URLSearchParams({ id: entry.id })}`)
+        .then(r => r.ok ? r.text() : Promise.reject(new Error('gone')))
+        .then(words => { wholeTexts.set(entry.id, words); renderAll(); })
+        .catch(() => wholeTexts.delete(entry.id));
+    }
+    return wholeTexts.get(entry.id);
+  }
+
+  async function copyText(words) {
+    if (words == null) return false;
+    try {
+      await navigator.clipboard.writeText(words);
+      return true;
+    } catch (_) {
+      const area = document.createElement('textarea');
+      area.value = words;
+      area.style.cssText = 'position:fixed;opacity:0;user-select:text';
+      document.body.appendChild(area);
+      area.select();
+      const done = document.execCommand('copy');
+      area.remove();
+      return done;
+    }
+  }
+
+  function bindTexts(root) {
+    const entry = (id) => snap.transfers.find(x => x.id === id && x.text) || snap.history.find(x => x.id === id && x.text);
+    root.querySelectorAll('[data-copy]').forEach(b => {
+      b.onclick = async () => {
+        const e = entry(b.dataset.copy);
+        const done = e && await copyText(wholeText(e));
+        showToast(done ? T().textCopied : T().copyFailed);
+        // Copied, so it has done its work on the main screen. It stays under Recent.
+        if (done && b.dataset.then === 'dismiss') apiAction({ action: 'dismiss', id: e.id }).catch(() => {});
+      };
+    });
+    root.querySelectorAll('[data-read]').forEach(b => {
+      b.onclick = () => { readId = b.dataset.read; activeModal = 'read'; renderModals(); };
+    });
+    root.querySelectorAll('[data-dismiss]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'dismiss', id: b.dataset.dismiss }).catch(() => {});
+    });
+  }
+
   function sendOrQueue(paths, target) {
     const peers = snap?.peers || [];
     const to = peers.find(p => p.id === target) || (peers.length === 1 ? peers[0] : null);
@@ -844,21 +1202,42 @@
     apiAction({ action: 'scan' }).catch(() => {});
   }
 
+  // What is being handed over now. A small file is there before anyone could read about it.
+  let reading = null;
+  function handOver(file, progress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/api/browser-upload?${new URLSearchParams({ name: file.name })}`);
+      const started = performance.now();
+      xhr.upload.onprogress = (e) => { if (performance.now() - started > 400) progress(e.loaded); };
+      xhr.onload = () => { try { resolve(JSON.parse(xhr.responseText)); } catch (_) { reject(new Error('interrupted')); } };
+      xhr.onerror = () => reject(new Error('interrupted'));
+      xhr.send(file);
+    });
+  }
+
   // Edge and Chrome windows don't tell us where a file is, so it is handed over whole first.
   async function uploadBrowserFiles(fileList, mode, target) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     const paths = [];
+    const total = files.reduce((sum, f) => sum + f.size, 0);
+    let before = 0;
     for (const f of files) {
       try {
-        const res = await fetch(`/api/browser-upload?${new URLSearchParams({ name: f.name })}`, { method: 'POST', body: f });
-        const data = await res.json();
+        const data = await handOver(f, (done) => {
+          reading = { name: f.name, done: before + done, total };
+          renderTransferIsland();
+        });
         if (!data.ok) throw new Error(data.error);
         paths.push(data.path);
       } catch (e) {
         showToast(`${f.name}: ${errText(e.message)}`);
       }
+      before += f.size;
     }
+    reading = null;
+    renderTransferIsland();
     if (!paths.length) return;
     if (activeModal === 'qr' || mode === 'stage') {
       await apiAction({ action: 'stage_files', paths });
@@ -893,7 +1272,7 @@
     const t = T();
     const say = (id, words) => { document.getElementById(id).textContent = words; };
     say('lblSendFiles', t.sendFiles);
-    say('lblLink', t.link);
+    say('lblText', t.textBtn);
     say('lblRecent', t.recent);
     say('lblPhone', t.qrBadge);
     say('dropVeil', t.dropVeil);
@@ -902,6 +1281,11 @@
     const settings = document.getElementById('btnSettings');
     settings.title = t.settings;
     settings.setAttribute('aria-label', t.settings);
+    // In a narrow window these show only their picture.
+    for (const [id, words] of [['btnTurboQr', t.connectPhone], ['btnSendText', t.textTitle], ['btnHistory', t.recentTitle]]) {
+      document.getElementById(id).title = words;
+      document.getElementById(id).setAttribute('aria-label', words);
+    }
     document.getElementById('selfOrb').title = t.scanNow;
     document.getElementById('selfNameBtn').title = t.renameTitle;
     document.getElementById('selfArt').src = deviceArtPath(snap.me.kind);
@@ -925,7 +1309,7 @@
         ? queuedFiles[0].split(/[\\/]/).pop()
         : t.filesReady(queuedFiles.length);
       patch(qSlot, `
-        <div class="queued-banner">
+        <div class="queued-banner" data-glass="primary" data-piece="queue">
           <span class="bidi-auto">${esc(label)}</span>
           <button class="queued-cancel" id="btnClearQueue">${esc(t.cancel)}</button>
         </div>`);
@@ -939,9 +1323,29 @@
 
     renderPeers();
     renderTransferIsland();
+    lightUp();
     renderModals();
     if (drawerOpen) renderDrawer();
     else document.getElementById('drawerSlot').innerHTML = '';
+    // What was cleared from the lists must not stay behind here.
+    const listed = new Set([...snap.history, ...snap.transfers].map(x => x.id));
+    for (const id of wholeTexts.keys()) if (!listed.has(id)) wholeTexts.delete(id);
+    stayAwake(snap.transfers.some(x => x.status === 'transferring'));
+  }
+
+  // Hours of copying are often left alone. The Mac and Linux apps ask their systems themselves.
+  let awake = null;
+  async function stayAwake(on) {
+    if (hasNativeWindow() || !navigator.wakeLock || on === Boolean(awake)) return;
+    if (!on) { const lock = awake; awake = null; if (lock.release) lock.release().catch(() => {}); return; }
+    awake = {};
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (!awake) { lock.release().catch(() => {}); return; }
+      awake = lock;
+      // The system takes it back when the window is hidden.
+      lock.onrelease = () => { if (awake === lock) awake = null; };
+    } catch (_) { awake = null; }
   }
 
   /** Makes what is inside `el` match `html`, keeping every element that is already there.
@@ -979,17 +1383,19 @@
     if (!snap.peers.length) {
       arena.dataset.html = '';
       patch(arena, `
-        <div class="empty">
+        <div class="empty" data-quiet>
           <div class="empty-title">${esc(t.emptyTitle)}</div>
           <div class="empty-desc">${t.emptyDesc(esc(snap.me.name))}${snap.me.platform === 'macos' ? `<br>${esc(t.emptyMac)}` : ''}</div>
           <div class="empty-actions">
-            <button class="btn" id="btnEmptyScan">${esc(t.scanNow)}</button>
-            <button class="btn" id="btnEmptyQr">${esc(t.connectPhone)}</button>
+            <button class="btn" id="btnEmptyScan" data-glass="pill">${esc(t.scanNow)}</button>
+            <button class="btn" id="btnEmptyQr" data-glass="pill">${esc(t.connectPhone)}</button>
+            <button class="btn" id="btnEmptyAddress" data-glass="pill">${esc(t.byAddress)}</button>
           </div>
         </div>`);
       document.getElementById('btnEmptyScan').onclick = () => {
         apiAction({ action: 'scan' }).then(() => showToast(t.scanningToast));
       };
+      document.getElementById('btnEmptyAddress').onclick = () => { activeModal = 'address'; renderModals(); };
       document.getElementById('btnEmptyQr').onclick = () => { activeModal = 'qr'; renderModals(); };
       return;
     }
@@ -1001,7 +1407,8 @@
         <circle class="progress-ring-bar" cx="58" cy="58" r="56" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - part)}"/>
       </svg>`;
     const html = snap.peers.map((p, i) => {
-      const tx = snap.transfers.find(tr => tr.peer_id === p.id);
+      // A text that waits to be copied stays on screen, but it is no longer news about its sender.
+      const tx = snap.transfers.find(tr => tr.peer_id === p.id && !(waitsToBeCopied(tr) && Date.now() - tr.updated_ms > 15000));
       let pct = 0, ringHtml = '', statusText = p.transport === 'lan' ? t.lanModel : p.model, statusCls = '';
       if (tx) {
         if (tx.status === 'asking') {
@@ -1029,12 +1436,12 @@
       }
 
       return `
-        <div class="peer-card" data-key="${esc(p.id)}" data-peer-id="${esc(p.id)}" style="--drop:${snap.peers.length > 5 ? 0 : Math.round((i - middle) ** 2 * 13)}px">
+        <div class="peer-card" data-swell role="button" tabindex="0" data-key="${esc(p.id)}" data-peer-id="${esc(p.id)}" style="--drop:${snap.peers.length > 5 ? 0 : Math.round((i - middle) ** 2 * 13)}px">
           <button class="peer-trust-btn ${p.trusted ? 'trusted' : ''}" ${p.transport === 'lan' ? '' : 'style="display:none"'} data-trust-id="${esc(p.id)}" data-trust-name="${esc(p.name)}" data-trusted="${p.trusted}" title="${esc(p.trusted ? t.trustTipOn : t.trustTipOff)}">
             <svg class="icon" viewBox="0 0 24 24"><path d="M12 3 5 6v5.2c0 4.4 2.9 7.8 7 9.8 4.1-2 7-5.4 7-9.8V6z"/>${p.trusted ? '<path d="m8.8 12 2.3 2.3 4.2-4.4"/>' : ''}</svg>
           </button>
           <div class="avatar-wrap">
-            <div class="avatar-circle">${deviceSvg(p.device_kind)}</div>
+            <div class="avatar-circle" data-glass="disc" data-piece="${esc(p.id)}">${deviceSvg(p.device_kind)}</div>
             ${ringHtml}
           </div>
           <div class="peer-name bidi-auto">${esc(p.name)}</div>
@@ -1058,8 +1465,9 @@
 
     arena.querySelectorAll('.peer-card').forEach(card => {
       const pid = card.dataset.peerId;
-      card.onmouseenter = () => { hoveredPeerId = pid; };
-      card.onmouseleave = () => { if (hoveredPeerId === pid) hoveredPeerId = null; };
+      card.onmouseenter = () => { hoveredPeerId = pid; lightUp(); };
+      card.onkeydown = (e) => { if (e.target === card && !snap.incoming.length && !activeModal && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); } };
+      card.onmouseleave = () => { if (hoveredPeerId === pid) { hoveredPeerId = null; lightUp(); } };
       card.onclick = () => {
         if (queuedFiles.length > 0) {
           const toSend = [...queuedFiles];
@@ -1072,34 +1480,102 @@
     });
   }
 
+  /** Tells the light where to point, and lets drops of glass run while something is on its way. */
+  addEventListener('resize', () => { if (snap) lightUp(); });
+  function lightUp() {
+    const busy = snap.transfers.find(x => ['asking', 'transferring'].includes(x.status));
+    const arena = document.getElementById('peersArena');
+    arena.classList.toggle('many', snap.peers.length > 5 || (innerHeight < 560 && Boolean(busy)));
+    arena.classList.remove('scrolls');
+    arena.classList.toggle('scrolls', arena.scrollHeight > arena.clientHeight + 4);
+    // A line that was still showing steps off the glass when a panel opens over it.
+    if (activeModal || drawerOpen || snap.incoming.length) document.querySelectorAll('.toast-pill[data-glass]').forEach(el => el.removeAttribute('data-glass'));
+    const aimed = document.querySelector('.peer-card.drop-target')?.dataset.peerId;
+    window.BeamGlass?.tell({
+      dark: document.documentElement.dataset.theme === 'dark',
+      searching: !snap.peers.length,
+      off: snap.me.mode === 'Off',
+      asking: Boolean(busy),
+      target: aimed || busy?.peer_id || hoveredPeerId,
+      flying: busy?.status === 'transferring' && busy.peer_id ? (busy.direction === 'send' ? 'out' : 'in') : null,
+    });
+  }
+
+  const waitsToBeCopied = (tx) => Boolean(tx.text) && !tx.agent && tx.direction === 'receive' && tx.status === 'completed';
+  const TEXT_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>';
+
+  const lastPart = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+  /** Where the files went. A folder of files lies in the folder that was chosen, too. */
+  function savedWords(tx) {
+    const t = T();
+    if (!tx.saved_paths.length) return t.receivedOk;
+    const me = snap.me;
+    return me.own_folder && tx.saved_paths[0].startsWith(me.download_dir) ? t.savedFolder(lastPart(me.download_dir)) : t.savedDownloads;
+  }
+
+  function textIsland(tx, others) {
+    const t = T();
+    wholeText(tx);
+    return `
+      <div class="transfer-island text-note" data-key="${esc(tx.id)}-text" data-glass="card" data-piece="island">
+        <div class="island-body">
+          <div class="note-from">${TEXT_ICON}<span>${t.textFrom(esc(tx.peer_name))}${others ? ` · ${esc(t.moreMoving(others))}` : ''}</span></div>
+          <div class="island-text" dir="auto">${esc(tx.text.preview.trim())}</div>
+        </div>
+        <div class="island-actions" data-key="actions">
+          <button class="btn btn-round" data-read="${esc(tx.id)}" title="${esc(t.textRead)}" aria-label="${esc(t.textRead)}">${READ_ICON}</button>
+          <button class="btn btn-round" data-dismiss="${esc(tx.id)}" title="${esc(t.dismiss)}" aria-label="${esc(t.dismiss)}"><svg class="icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+          <button class="btn btn-primary" data-copy="${esc(tx.id)}" data-then="dismiss">${esc(t.copy)}</button>
+        </div>
+      </div>`;
+  }
+  const READ_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19 5l-6 6M5 19l6-6"/></svg>';
+
   function renderTransferIsland() {
     const slot = document.getElementById('transferIslandSlot');
     const t = T();
     const promptIds = new Set((snap.incoming || []).map(i => i.id));
-    const tx = (snap.transfers || []).find(tr => !promptIds.has(tr.id));
+    const all = (snap.transfers || []).filter(tr => !promptIds.has(tr.id));
+    const going = (tr) => tr.status === 'asking' || tr.status === 'transferring';
+    // What waits for an answer here comes first, then what is still moving, then the news.
+    const tx = reading ? { id: 'reading', direction: 'send', status: 'reading', summary: reading.name, bytes_done: reading.done, bytes_total: reading.total, saved_paths: [], urls: [] }
+      : all.find(tr => tr.needs_confirm) || all.find(waitsToBeCopied) || all.find(going) || all[0];
+    const others = all.filter(tr => tr !== tx && going(tr)).length;
     document.getElementById('radarStage').classList.toggle('has-transfer', Boolean(tx));
     if (!tx) { slot.innerHTML = ''; slot.dataset.html = ''; return; }
+    if (waitsToBeCopied(tx)) {
+      const card = textIsland(tx, others);
+      if (slot.dataset.html === card) return;
+      slot.dataset.html = card;
+      patch(slot, card);
+      bindTexts(slot);
+      return;
+    }
 
     const pct = tx.bytes_total > 0 ? Math.min(1, tx.bytes_done / tx.bytes_total) : (tx.status === 'completed' ? 1 : 0.08);
     const speed = formatSpeed(tx.speed_bps);
     let etaText = '';
     if (tx.status === 'transferring' && tx.speed_bps > 0 && tx.bytes_total > tx.bytes_done) {
       const secs = Math.ceil((tx.bytes_total - tx.bytes_done) / tx.speed_bps);
-      etaText = secs <= 1 ? t.almostDone : t.etaSecs(secs);
+      etaText = secs <= 1 ? t.almostDone : t.etaLeft(secs);
     }
 
-    const dirWord = tx.direction === 'receive' ? t.fromPeer(esc(tx.peer_name)) : t.toPeer(esc(tx.peer_name));
+    if (others) etaText = [etaText, t.moreMoving(others)].filter(Boolean).join(' · ');
+
+    const dirWord = tx.status === 'reading' ? '' : tx.direction === 'receive' ? t.fromPeer(esc(tx.peer_name)) : t.toPeer(esc(tx.peer_name));
     let rightStatus = '';
-    if (tx.status === 'asking') rightStatus = t.waitingAccept;
+    if (tx.status === 'reading') rightStatus = t.preparing;
+    else if (tx.status === 'asking') rightStatus = t.waitingAccept;
     else if (tx.status === 'transferring') rightStatus = speed || `${Math.round(pct * 100)}%`;
-    else if (tx.status === 'completed') rightStatus = tx.direction === 'receive' ? t.savedDownloads : t.sentSuccess;
+    else if (tx.status === 'completed' && tx.as_file) rightStatus = t.textAsFile;
+    else if (tx.status === 'completed') rightStatus = tx.direction === 'receive' ? savedWords(tx) : t.sentSuccess;
     else if (tx.status === 'declined') rightStatus = t.declined;
     else if (tx.status === 'cancelled') rightStatus = t.cancelled;
     else rightStatus = errText(tx.error);
 
     const thumbInner = tx.thumbnail
       ? `<img src="${tx.thumbnail}" alt="" />`
-      : `<svg class="icon" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19"/></svg>`;
+      : tx.text ? TEXT_ICON : `<svg class="icon" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19"/></svg>`;
 
     let actionsHtml = '';
     if ((tx.status === 'transferring' || tx.status === 'asking') && tx.transport !== 'airdrop') {
@@ -1122,8 +1598,16 @@
       }
     }
 
+    if (tx.can_retry || tx.status === 'failed') {
+      actionsHtml = `
+          <div class="island-actions" data-key="actions">
+            ${tx.can_retry ? `<button class="btn btn-small btn-primary" data-retry="${esc(tx.id)}">${esc(t.retryBtn)}</button>` : ''}
+            <button class="btn btn-small" data-dismiss="${esc(tx.id)}">${esc(t.dismiss)}</button>
+          </div>`;
+    }
+
     const html = `
-      <div class="transfer-island" data-key="${esc(tx.id)}">
+      <div class="transfer-island" data-key="${esc(tx.id)}" data-glass="card" data-piece="island">
         <div class="island-thumb">${thumbInner}</div>
         <div class="island-body">
           <div class="island-top">
@@ -1135,7 +1619,7 @@
           </div>
           <div class="island-meta tabular">
             <span>${dirWord}</span>
-            <span><bdi dir="ltr">${tx.bytes_total > 0 ? `${formatBytes(tx.bytes_done)} / ${formatBytes(tx.bytes_total)}` : ''}</bdi>${etaText ? ` · ${esc(etaText)}` : ''}</span>
+            <span><bdi dir="ltr">${tx.bytes_total > 0 && !tx.text ? `${formatBytes(tx.bytes_done)} / ${formatBytes(tx.bytes_total)}` : ''}</bdi>${etaText ? ` · ${esc(etaText)}` : ''}</span>
           </div>
         </div>
         ${tx.code && (tx.status === 'asking' ? tx.direction === 'send' : tx.status === 'transferring') ? `<div class="island-code" data-key="code"><small>${esc(t.codeSendLabel)}</small><b class="tabular" dir="ltr">${esc(showCode(tx.code))}</b></div>` : ''}
@@ -1146,6 +1630,10 @@
     patch(slot, html);
     slot.querySelectorAll('[data-cancel]').forEach(b => {
       b.onclick = () => apiAction({ action: 'cancel_transfer', id: b.dataset.cancel }).catch(() => {});
+    });
+    bindTexts(slot);
+    slot.querySelectorAll('[data-retry]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'retry', id: b.dataset.retry }).catch(() => {});
     });
     slot.querySelectorAll('[data-confirm]').forEach(b => {
       b.onclick = () => apiAction({ action: 'confirm_send', id: b.dataset.confirm }).catch(() => {});
@@ -1160,6 +1648,10 @@
 
   // Makes a Mac's AirDrop look on the ordinary network too.
   const MAC_COMMAND = 'defaults write com.apple.NetworkBrowser BrowseAllInterfaces -bool true; killall Finder sharingd';
+
+  /** The command that connects Claude Code to this copy of Beam, or '' if there is none yet. */
+  let agentCommand = '';
+  fetch('/api/agents').then(r => r.json()).then(({ command }) => { agentCommand = command || ''; }).catch(() => {});
 
   function settingsHtml() {
     const t = T();
@@ -1180,6 +1672,9 @@
         + `<div class="command"><code dir="ltr">${esc(MAC_COMMAND)}</code></div>`;
     }
 
+    const places = me.addresses.map(a => row(a.address, a.name ? t.addressOnline(esc(a.name)) : esc(t.addressOffline),
+      `<button class="btn btn-small" data-forget="${esc(a.address)}">${esc(t.remove)}</button>`)).join('');
+
     return `
       <div class="sheet-head">
         <div class="offer-title">${esc(t.settings)}</div>
@@ -1188,7 +1683,16 @@
       <div class="group">
         ${row(t.nameRow, `<span class="bidi-auto">${esc(me.name)}</span>`, `<button class="btn btn-small" id="btnRename">${esc(t.edit)}</button>`)}
         ${row(t.incomingRow, esc(t.incomingHelp[me.auto_accept]), pick('auto_accept', [['ask', t.autoAsk], ['trusted', t.autoTrusted], ['always', t.autoAll]], me.auto_accept))}
-        ${row(t.folderRow, `<bdi dir="ltr">${esc(me.download_dir)}</bdi>`, `<button class="btn btn-small" id="btnOpenDownloads">${esc(t.openBtn)}</button>`)}
+        ${row(t.folderRow, `<bdi dir="ltr">${esc(me.download_dir)}</bdi>${me.missing_folder ? `<br>${t.folderMissing(esc(me.missing_folder))}` : ''}`,
+          `<div class="row-buttons">${me.own_folder || me.missing_folder ? `<button class="btn btn-small" id="btnUsualFolder">${esc(t.toDownloads)}</button>` : ''}<button class="btn btn-small" id="btnOpenDownloads">${esc(t.openBtn)}</button><button class="btn btn-small" id="btnChooseFolder">${esc(t.chooseBtn)}</button></div>`)}
+      </div>
+      <div class="group">
+        ${row(t.addressRow, t.addressHere(esc(me.lan_ip)), `<button class="btn btn-small" id="btnAddress">${esc(t.byAddress)}</button>`)}
+        ${places}
+      </div>
+      <div class="group">
+        ${agentCommand ? row(t.agentsRow, esc(t.agentsHelp), `<button class="btn btn-small" id="btnCopyAgents">${esc(t.copy)}</button>`)
+          + `<div class="command"><code dir="ltr">${esc(agentCommand)}</code></div>` : me.platform === 'macos' ? row(t.agentsRow, esc(t.agentsMove)) : ''}
       </div>
       <div class="group">${airdrop}</div>
       <div class="group">
@@ -1204,8 +1708,25 @@
   function bindSettings() {
     const on = (id, act) => { const el = document.getElementById(id); if (el) el.onclick = act; };
     on('btnCloseModal', () => { activeModal = null; renderModals(); });
-    on('btnRename', () => { activeModal = 'rename'; renderModals(); });
+    on('btnRename', () => { nameDraft = null; activeModal = 'rename'; renderModals(); });
+    on('btnAddress', () => { addressDraft = ''; activeModal = 'address'; renderModals(); });
+    document.querySelectorAll('[data-forget]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'remove_address', address: b.dataset.forget }).catch(() => {});
+    });
     on('btnOpenDownloads', () => apiAction({ action: 'open_downloads' }).catch(() => {}));
+    on('btnUsualFolder', () => apiAction({ action: 'set_settings', save_dir: '' }).catch(() => {}));
+    on('btnChooseFolder', async (e) => {
+      if (hasNativeWindow()) {
+        window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'pick_folder', lang: curLang(), from: snap.me.download_dir }));
+        return;
+      }
+      const button = e.currentTarget;
+      if (button.disabled) return;
+      button.disabled = true;
+      await apiAction({ action: 'choose_folder' }).then(({ message }) => { if (message === 'ok') showToast(T().folderSet); }).catch(() => {});
+      button.disabled = false;
+    });
+    on('btnCopyAgents', () => navigator.clipboard.writeText(agentCommand).then(() => showToast(T().copied)).catch(() => {}));
     on('btnCopyCommand', () => navigator.clipboard.writeText(MAC_COMMAND).then(() => showToast(T().copied)).catch(() => {}));
     on('btnQuit', () => {
       if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'quit' }));
@@ -1219,11 +1740,36 @@
     });
   }
 
+  /** The address, if everything that was written is one web link. "notes.txt" is not. */
+  function asLink(words) {
+    const w = words.trim();
+    if (/\s/.test(w) || w.length > 4000) return null;
+    const full = /^www\.[^.]+\./i.test(w) ? `https://${w}` : w;
+    if (!/^https?:\/\/[^/]/i.test(full)) return null;
+    try { return new URL(full) && full; } catch (_) { return null; }
+  }
+
+  /** A link is part of the request itself, which the other side sees before any code is
+      compared. To a computer that was never compared it goes as a text, which waits. */
+  const waitsForCodes = () => snap.peers.some(p => p.id === textTarget && p.transport === 'lan' && !p.compared);
+
+  function checkDraft() {
+    const t = T();
+    const note = document.getElementById('textNote');
+    // The engine counts bytes, and so does this. It is worth counting only when it may matter.
+    const size = draft.length > 300000 ? new Blob([draft]).size : 0;
+    const tooBig = size > 4 << 20;
+    note.textContent = asLink(draft) ? (waitsForCodes() ? t.textFirstLink : t.textAsLink) : tooBig ? t.textTooBig : size > 1 << 20 ? t.textBig : '';
+    note.hidden = !note.textContent;
+    document.getElementById('btnSendDraft').disabled = !draft.trim() || tooBig || !document.getElementById('selTextPeer').value;
+  }
+
   let menuOpen = false;
   function renderMenu() {
     const slot = document.getElementById('menuSlot');
+    document.body.classList.toggle('choosing', menuOpen);
     if (!menuOpen) { slot.innerHTML = ''; return; }
-    patch(slot, `<div class="menu" role="menu">${T().modes.map(([mode, label, help]) => `
+    patch(slot, `<div class="menu" role="menu" data-glass="menu" data-piece="menu">${T().modes.map(([mode, label, help]) => `
       <button role="menuitemradio" aria-checked="${snap.me.mode === mode}" data-mode="${mode}">
         <svg class="icon tick" viewBox="0 0 24 24" style="width:15px"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
         <span>${esc(label)}</span><small>${esc(help)}</small>
@@ -1234,7 +1780,15 @@
   }
 
   let shownPromptId = null;
+  let promptOverTyping = false;
   function renderModals() {
+    drawModals();
+    // While a sheet is open, Tab and a screen reader stay inside it.
+    const open = Boolean(document.getElementById('modalSlot').firstElementChild);
+    for (const id of ['app', 'drawerSlot']) document.getElementById(id).inert = open;
+  }
+
+  function drawModals() {
     const slot = document.getElementById('modalSlot');
     const t = T();
 
@@ -1242,6 +1796,7 @@
       const inc = snap.incoming[0];
       if (shownPromptId === inc.id && document.getElementById('incomingSheetCard')) return;
       shownPromptId = inc.id;
+      promptOverTyping = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
       const rowsHtml = inc.urls && inc.urls.length
         ? inc.urls.map(u => `<div class="offer-file-row"><span class="offer-file-name bidi-auto">${esc(u)}</span></div>`).join('')
         : (inc.files || []).map(f => `
@@ -1250,18 +1805,21 @@
               <span class="offer-file-size tabular" dir="ltr">${f.size ? formatBytes(f.size) : ''}</span>
             </div>`).join('');
 
+      const asker = snap.peers.find(p => p.name === inc.sender_name);
+      const disc = asker && [...document.querySelectorAll('.avatar-circle[data-piece]')].find(d => d.dataset.piece === asker.id);
+      if (disc) window.BeamGlass?.grow(disc);
       slot.innerHTML = `
         <div class="scrim">
-          <div class="glass-sheet" id="incomingSheetCard">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="incomingSheetCard" role="alertdialog" aria-modal="true" aria-labelledby="offerTitle" tabindex="-1">
             <div class="offer-from">
               <div class="avatar-circle">${deviceSvg(inc.device_kind)}</div>
               <div>
-                <div class="offer-title">${t.wantsToShare(esc(inc.sender_name), esc(inc.summary))}</div>
-                <div class="offer-sub">${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi> · ` : ''}${esc(t.savesTo)}</div>
+                <div class="offer-title" id="offerTitle">${t.wantsToShare(esc(inc.sender_name), esc(inc.is_text ? t.aText : inc.summary))}</div>
+                <div class="offer-sub">${inc.is_text ? esc(t.textPrompt) : inc.urls.length ? '' : `${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi>. ` : ''}${snap.me.own_folder ? t.savesToFolder(esc(lastPart(snap.me.download_dir))) : esc(t.savesTo)}`}</div>
               </div>
             </div>
             ${inc.thumbnail ? `<div class="offer-preview-box"><img src="${inc.thumbnail}" alt="" /></div>` : ''}
-            ${inc.thumbnail && inc.files.length === 1 ? '' : `<div class="offer-files-list">${rowsHtml}</div>`}
+            ${inc.is_text || inc.files.length === 1 ? '' : `<div class="offer-files-list">${rowsHtml}</div>`}
             ${inc.code ? `
             <div class="pair-code-box">
               <span>${esc(t.codeReceive)}</span>
@@ -1279,6 +1837,7 @@
           </div>
         </div>`;
 
+      document.getElementById('incomingSheetCard').focus({ preventScroll: true });
       document.getElementById('btnDeclineOffer').onclick = () => {
         shownPromptId = null;
         apiAction({ action: 'answer_incoming', id: inc.id, accept: false, trust_sender: false }).catch(() => {});
@@ -1310,7 +1869,7 @@
       const qrSvg = QR.renderSvg(snap.me.turbo_url, 208);
       slot.innerHTML = `
         <div class="scrim" id="modalScrim">
-          <div class="glass-sheet" id="qrModalCard" data-url="${esc(snap.me.turbo_url)}" data-lang="${curLang()}">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="qrModalCard" data-url="${esc(snap.me.turbo_url)}" data-lang="${curLang()}">
             <div class="sheet-head">
               <div class="offer-title">${esc(t.qrTitle)}</div>
               <button class="btn btn-small" id="btnCloseModal">${esc(t.closeBtn)}</button>
@@ -1337,36 +1896,136 @@
       return;
     }
 
-    if (activeModal === 'url' && snap) {
-      if (document.getElementById('urlModalCard')) return;
-      const peerOpts = snap.peers.map(p => `<option value="${esc(p.id)}">${esc(p.name)} </option>`).join('');
-      slot.innerHTML = `
+    if (activeModal === 'text' && snap) {
+      const peers = snap.peers;
+      const options = peers.map(p => `<option value="${esc(p.id)}">${esc(p.name)} </option>`).join('');
+      let sel = document.getElementById('selTextPeer');
+      if (!document.getElementById('textModalCard')) {
+        slot.innerHTML = `
         <div class="scrim" id="modalScrim">
-          <div class="glass-sheet" id="urlModalCard">
-            <div class="offer-title">${esc(t.urlTitle)}</div>
-            <div class="offer-sub">${esc(t.urlSub)}</div>
-            <input class="text-input" id="inpUrl" type="url" placeholder="https://..." dir="ltr" />
-            ${snap.peers.length > 0
-              ? `<select class="text-input" id="selUrlPeer">${peerOpts}</select>`
-              : `<div style="font-size:12.5px;color:var(--ink-3)">${esc(t.urlNoPeers)}</div>`}
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="textModalCard">
+            <div class="offer-title">${esc(t.textTitle)}</div>
+            <div class="offer-sub">${esc(t.textSub)}</div>
+            <textarea class="text-input" id="inpText" dir="auto" placeholder="${esc(t.textPlaceholder)}"></textarea>
+            <div class="note" id="textNote" hidden></div>
+            <select id="selTextPeer" hidden></select>
+            <div class="to-row" id="textToRow"><span id="textToLabel"></span><div class="to-list" id="textToList" role="radiogroup" aria-label="${esc(t.textTo)}"></div></div>
+            <div class="note" id="textNoPeers">${esc(t.urlNoPeers)}</div>
             <div class="sheet-actions">
               <button class="btn" id="btnCloseModal">${esc(t.cancel)}</button>
-              <button class="btn btn-primary" id="btnConfirmUrl" ${snap.peers.length === 0 ? 'disabled' : ''}>${esc(t.sendLinkBtn)}</button>
+              <button class="btn btn-primary" id="btnSendDraft">${esc(t.sendLinkBtn)}</button>
             </div>
           </div>
         </div>`;
-      const inp = document.getElementById('inpUrl');
-      setTimeout(() => inp && inp.focus(), 30);
+        sel = document.getElementById('selTextPeer');
+        const inp = document.getElementById('inpText');
+        inp.value = draft;
+        inp.oninput = () => { draft = inp.value; checkDraft(); };
+        inp.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.getElementById('btnSendDraft').click(); } };
+        setTimeout(() => inp.focus(), 30);
+        sel.onchange = () => { textTarget = sel.value; renderModals(); };
+        // What was written stays for the next time, unless the person cancels.
+        document.getElementById('btnCloseModal').onclick = () => { draft = ''; activeModal = null; renderModals(); };
+        document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
+        document.getElementById('btnSendDraft').onclick = () => {
+          if (!draft.trim() || !sel.value) return;
+          const link = asLink(draft);
+          const goods = link && !waitsForCodes() ? { urls: [link] } : { text: draft };
+          textTarget = sel.value;
+          apiAction({ action: 'send', peer_id: sel.value, ...goods })
+            .then(() => { draft = ''; activeModal = null; renderModals(); }).catch(() => {});
+        };
+      }
+      // Devices come and go while someone writes. If the chosen one left, the text must not go
+      // to the next in the list, so nothing is chosen until it is back or another is picked.
+      if (!textTarget && peers.length) textTarget = peers[0].id;
+      const here = peers.some(p => p.id === textTarget);
+      const shown = (here ? '' : `<option value="" disabled>${esc(t.textChoose)}</option>`) + options;
+      if (sel.dataset.options !== shown) {
+        sel.dataset.options = shown;
+        sel.innerHTML = shown;
+        sel.value = here ? textTarget : '';
+      }
+      document.getElementById('textToRow').hidden = !peers.length;
+      document.getElementById('textToLabel').textContent = here ? t.textTo : t.textChoose;
+      const chips = document.getElementById('textToList');
+      patch(chips, peers.map(p => `
+        <button class="to-chip" role="radio" aria-checked="${here && p.id === textTarget}" data-key="${esc(p.id)}" data-to="${esc(p.id)}"><img src="${deviceArtPath(p.device_kind)}" alt="" /><span class="bidi-auto">${esc(p.name)}</span></button>`).join(''));
+      chips.querySelectorAll('[data-to]').forEach(b => { b.onclick = () => { textTarget = b.dataset.to; sel.value = textTarget; renderModals(); }; });
+      document.getElementById('textNoPeers').hidden = Boolean(peers.length);
+      checkDraft();
+      return;
+    }
+
+    if (activeModal === 'read' && snap) {
+      const entry = snap.history.find(h => h.id === readId && h.text) || snap.transfers.find(x => x.id === readId && x.text);
+      if (entry) {
+        const words = wholeText(entry);
+        const html = `
+          <div class="sheet-head">
+            <div class="offer-title">${(entry.direction === 'receive' ? t.textFrom : t.textTo2)(esc(entry.peer_name))}</div>
+            <button class="btn btn-small" id="btnCloseModal">${esc(t.closeBtn)}</button>
+          </div>
+          <div class="whole-text" dir="auto">${esc(words ?? entry.text.preview)}</div>
+          <div class="sheet-head">
+            <span class="note">${esc(t.textChars(entry.text.chars))}</span>
+            <button class="btn btn-primary" data-copy="${esc(entry.id)}">${esc(t.copy)}</button>
+          </div>`;
+        const card = document.getElementById('readModalCard');
+        if (card && slot.dataset.read === html) return;
+        slot.dataset.read = html;
+        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" data-glass="sheet" data-piece="sheet" id="readModalCard">${html}</div></div>`;
+        document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
+        document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
+        bindTexts(slot);
+        return;
+      }
+      activeModal = null;
+    }
+
+    if (activeModal === 'address' && snap) {
+      if (document.getElementById('addressModalCard')) return;
+      slot.innerHTML = `
+        <div class="scrim" id="modalScrim">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="addressModalCard">
+            <div class="offer-title">${esc(t.addressTitle)}</div>
+            <div class="offer-sub">${esc(t.addressSub)}</div>
+            <input class="text-input big-input" id="inpAddress" type="text" placeholder="192.168.1.20" dir="ltr" autocomplete="off" spellcheck="false" />
+            <div class="field-error" id="addressError" role="alert" hidden></div>
+            <div class="note">${t.addressHere(esc(snap.me.lan_ip))}</div>
+            <div class="sheet-actions">
+              <button class="btn" id="btnCloseModal">${esc(t.cancel)}</button>
+              <button class="btn btn-primary" id="btnAddAddress">${esc(t.addressAdd)}</button>
+            </div>
+          </div>
+        </div>`;
+      const inp = document.getElementById('inpAddress');
+      const go = document.getElementById('btnAddAddress');
+      const wrong = document.getElementById('addressError');
+      setTimeout(() => inp.focus(), 30);
       document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
       document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
-      document.getElementById('btnConfirmUrl').onclick = () => {
-        const u = inp.value.trim();
-        const pid = document.getElementById('selUrlPeer')?.value;
-        if (!u || !pid) return;
-        const normalized = /^https?:\/\//i.test(u) ? u : `https://${u}`;
-        activeModal = null;
-        renderModals();
-        apiAction({ action: 'send', peer_id: pid, urls: [normalized] }).catch(() => {});
+      inp.value = addressDraft;
+      inp.oninput = () => { addressDraft = inp.value; wrong.hidden = true; };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
+      go.onclick = async () => {
+        const address = inp.value.trim();
+        if (!address || go.disabled) return;
+        wrong.hidden = true;
+        go.disabled = true;
+        go.textContent = T().addressLooking;
+        try {
+          const { message } = await apiAction({ action: 'add_address', address }, true);
+          const name = snap.peers.find(p => p.id === message)?.name || address;
+          addressDraft = '';
+          showToast(T().addressFound(name));
+          if (activeModal === 'address') { activeModal = null; renderModals(); }
+        } catch (e) {
+          wrong.textContent = errText(e.message);
+          wrong.hidden = false;
+        }
+        go.disabled = false;
+        go.textContent = T().addressAdd;
       };
       return;
     }
@@ -1378,7 +2037,7 @@
       slot.dataset.settings = html;
       if (card) card.innerHTML = html;
       else {
-        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" id="settingsCard">${html}</div></div>`;
+        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" data-glass="sheet" data-piece="sheet" id="settingsCard">${html}</div></div>`;
         document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
       }
       bindSettings();
@@ -1389,10 +2048,10 @@
       if (document.getElementById('renameModalCard')) return;
       slot.innerHTML = `
         <div class="scrim" id="modalScrim">
-          <div class="glass-sheet" id="renameModalCard">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="renameModalCard">
             <div class="offer-title">${esc(t.renameTitle)}</div>
             <div class="offer-sub">${esc(t.renameSub)}</div>
-            <input class="text-input bidi-auto" id="inpDeviceName" type="text" value="${esc(snap.me.name)}" />
+            <input class="text-input bidi-auto" id="inpDeviceName" type="text" value="${esc(nameDraft ?? snap.me.name)}" />
             <div class="sheet-actions">
               <button class="btn" id="btnCloseModal">${esc(t.cancel)}</button>
               <button class="btn btn-primary" id="btnSaveName">${esc(t.saveBtn)}</button>
@@ -1400,7 +2059,9 @@
           </div>
         </div>`;
       const inp = document.getElementById('inpDeviceName');
-      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      setTimeout(() => { inp.focus(); if (nameDraft === null) inp.select(); }, 30);
+      inp.oninput = () => { nameDraft = inp.value; };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('btnSaveName').click(); };
       document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
       document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
       document.getElementById('btnSaveName').onclick = () => {
@@ -1441,9 +2102,25 @@
     const slot = document.getElementById('drawerSlot');
     const t = T();
     const items = (snap && snap.history) || [];
+    const byAgent = (h) => h.agent ? ` · ${esc(t.agentTag)}` : '';
     const listHtml = items.length === 0
       ? `<div style="text-align:center;color:var(--ink-3);font-size:13px;margin-top:40px">${esc(t.noRecent)}</div>`
       : items.map(h => {
+          if (h.text) {
+            wholeText(h);
+            return `
+            <div class="hist-card">
+              <div class="hist-thumb">${TEXT_ICON}</div>
+              <div class="hist-info">
+                <div class="hist-name" dir="auto" style="text-align:${curLang() === 'he' ? 'right' : 'left'}">${esc(h.text.preview.trim())}</div>
+                <div class="hist-meta tabular">${h.direction === 'receive' ? t.histFrom(esc(h.peer_name)) : t.histTo(esc(h.peer_name))}${byAgent(h)}</div>
+              </div>
+              <div class="hist-btns">
+                <button class="btn btn-small" data-copy="${esc(h.id)}">${esc(t.copy)}</button>
+                <button class="btn btn-small btn-round" style="width:28px" data-read="${esc(h.id)}" title="${esc(t.textRead)}" aria-label="${esc(t.textRead)}">${READ_ICON}</button>
+              </div>
+            </div>`;
+          }
           const thumbHtml = h.thumbnail ? `<img src="${h.thumbnail}" alt="" />` : deviceSvg(h.device_kind);
           const dirHtml = h.direction === 'receive' ? t.histFrom(esc(h.peer_name)) : t.histTo(esc(h.peer_name));
           const sizeHtml = h.total_bytes ? ` · <bdi dir="ltr">${formatBytes(h.total_bytes)}</bdi>` : '';
@@ -1454,7 +2131,7 @@
               <div class="hist-thumb">${thumbHtml}</div>
               <div class="hist-info">
                 <div class="hist-name bidi-auto">${esc(h.summary)}</div>
-                <div class="hist-meta tabular">${dirHtml}${sizeHtml}</div>
+                <div class="hist-meta tabular">${dirHtml}${sizeHtml}${byAgent(h)}</div>
               </div>
               <div class="hist-btns">
                 ${target ? `<button class="btn btn-small" data-open-path="${esc(target)}">${esc(t.openBtn)}</button>` : ''}
@@ -1465,7 +2142,7 @@
 
     patch(slot, `
       <div class="drawer-scrim" id="drawerScrim">
-        <aside class="history-drawer">
+        <aside class="history-drawer" data-glass="drawer" data-piece="drawer">
           <div class="drawer-head">
             <span class="drawer-title">${esc(t.recentTitle)}</span>
             <div style="display:flex;gap:6px">
@@ -1473,7 +2150,7 @@
               <button class="btn btn-small" id="btnCloseDrawer">${esc(t.closeBtn)}</button>
             </div>
           </div>
-          <div class="drawer-list">${listHtml}</div>
+          <div class="drawer-list">${listHtml}${items.some(h => h.text) ? `<div class="note" style="padding-top:12px">${esc(t.noRecentNote)}</div>` : ''}</div>
         </aside>
       </div>`);
 
@@ -1481,6 +2158,7 @@
     document.getElementById('drawerScrim').onclick = (e) => { if (e.target.id === 'drawerScrim') { drawerOpen = false; slot.innerHTML = ''; } };
     const clr = document.getElementById('btnClearHist');
     if (clr) clr.onclick = () => apiAction({ action: 'clear_history' });
+    bindTexts(slot);
 
     slot.querySelectorAll('[data-open-path]').forEach(b => {
       b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath }).catch(() => {});
@@ -1491,9 +2169,9 @@
   }
 
   document.getElementById('selfOrb').onclick = () => apiAction({ action: 'scan' }).then(() => showToast(T().scanningToast));
-  document.getElementById('selfNameBtn').onclick = () => { activeModal = 'rename'; renderModals(); };
+  document.getElementById('selfNameBtn').onclick = () => { nameDraft = null; activeModal = 'rename'; renderModals(); };
   document.getElementById('btnPickFiles').onclick = () => pickLocalFiles(false);
-  document.getElementById('btnSendUrl').onclick = () => { activeModal = 'url'; renderModals(); };
+  document.getElementById('btnSendText').onclick = () => openTextSheet();
   document.getElementById('btnTurboQr').onclick = () => { activeModal = 'qr'; renderModals(); };
   document.getElementById('btnHistory').onclick = () => { drawerOpen = !drawerOpen; renderAll(); };
   document.getElementById('btnSettings').onclick = () => { activeModal = 'settings'; renderModals(); };
@@ -1509,11 +2187,15 @@
       else if (drawerOpen) { drawerOpen = false; renderAll(); }
       else if (queuedFiles.length) { queuedFiles = []; renderAll(); }
     } else if (e.key === 'Enter' && snap && snap.incoming && snap.incoming.length > 0) {
+      // Someone who was writing when the question came up may not have seen it yet.
+      if (promptOverTyping || e.repeat) return;
+      // On a button or a checkbox, Enter belongs to it.
+      if (document.activeElement?.closest?.('button, a, input, select, textarea, [role="button"]')) return;
       const inc = snap.incoming[0];
       const trust = document.getElementById('chkTrustSender')?.checked ?? false;
       apiAction({ action: 'answer_incoming', id: inc.id, accept: true, trust_sender: trust }).catch(() => {});
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      if (snap?.incoming.length || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
       if (hasNativeWindow()) {
         window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'paste_clipboard' }));
       }
@@ -1521,13 +2203,16 @@
   });
 
   window.addEventListener('paste', (e) => {
-    if (!hasNativeWindow() && e.clipboardData?.files.length) uploadBrowserFiles(e.clipboardData.files, 'send', hoveredPeerId);
+    if (hasNativeWindow() || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (e.clipboardData?.files.length) uploadBrowserFiles(e.clipboardData.files, 'send', hoveredPeerId);
+    else if (e.clipboardData?.getData('text/plain').trim()) openTextSheet(e.clipboardData.getData('text/plain'), hoveredPeerId);
   });
 
   // Shows which device the files would go to.
   function aim(target) {
     const card = target?.closest?.('.peer-card');
     document.querySelectorAll('.peer-card').forEach(c => c.classList.toggle('drop-target', c === card));
+    if (snap) lightUp();
   }
 
   let dragDepth = 0;
@@ -1561,10 +2246,11 @@
         } else if (msg.type === 'incoming_prompt') {
           playChime('prompt');
           notifyShell(T().notifyIncoming(msg.data.sender_name), msg.data.summary);
-        } else if (msg.type === 'incoming_auto_accepted') {
+        } else if (msg.type === 'incoming_auto_accepted' && !msg.data.agent) {
           playChime('prompt');
           showToast(T().autoToast(msg.data.sender_name));
-        } else if (msg.type === 'transfer_completed') {
+        } else if (msg.type === 'transfer_completed' && !(msg.data.agent && msg.data.text)) {
+          // Agents that talk to each other don't call for the person each time.
           playChime('complete');
           if (msg.data.direction === 'receive') notifyShell(T().notifyDone(msg.data.peer_name), msg.data.summary);
         }

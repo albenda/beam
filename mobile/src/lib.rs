@@ -142,7 +142,7 @@ fn run(engine: &Engine, command: Command) -> Result<(), String> {
         Command::Lost { id } => lan_engine::lost(state, &id),
         Command::Send { peer_id, paths, urls } => {
             let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
-            engine.runtime.block_on(lan_engine::send(state.clone(), peer, paths, urls))?;
+            engine.runtime.block_on(lan_engine::send(state.clone(), peer, paths, urls, None, false))?;
         }
         Command::Answer { id, accept, trust } => {
             state.answer(&id, accept, trust).then_some(()).ok_or("prompt_gone")?;

@@ -1,8 +1,10 @@
 #!/usr/bin/python3
 """Native GTK3 + WebKit2 Wayland Desktop Shell for Beam."""
 
+import hmac
 import json
 import os
+import secrets
 import signal
 import subprocess
 import sys
@@ -64,6 +66,12 @@ BEAM_ROOT = _resolve_beam_root()
 ENGINE_BIN = _resolve_engine_bin()
 ICON_PNG = BEAM_ROOT / "assets/beam-256.png"
 ICON_NOTIF = str(BEAM_ROOT / "assets/beam-128.png")
+
+# "beam send --to Mac notes.txt" in a terminal is for the engine, and needs no window.
+# A file with one of these names is "./send".
+COMMANDS = ("send", "devices", "last", "add", "remove", "mcp", "help", "--help", "-h")
+if len(sys.argv) > 1 and sys.argv[1] in COMMANDS:
+    os.execv(str(ENGINE_BIN), [str(ENGINE_BIN), *sys.argv[1:]])
 
 try:
     import gi
@@ -149,17 +157,29 @@ class DesktopNotifier:
             self.notif_to_offer[nid] = ("incoming", offer)
 
     def notify_completed(self, entry: dict, lang: str = "en"):
-        if entry.get("direction") != "receive":
+        # Agents that talk to each other don't call for the person each time.
+        if entry.get("direction") != "receive" or (entry.get("agent") and entry.get("text")):
             return
         he = lang == "he"
         sender = entry.get("peer_name", "AirDrop")
         summary_txt = entry.get("summary", "קובץ" if he else "File")
         title = f"התקבל ב־Beam מ־{sender}" if he else f"Received from {sender}"
-        body = (
-            f"{GLib.markup_escape_text(summary_txt)} נשמר בתיקיית ההורדות"
-            if he
-            else f"{GLib.markup_escape_text(summary_txt)} saved to Downloads"
-        )
+        if entry.get("text"):
+            # Only the window can copy, and a notification is no place for what may be a password.
+            nid = self._notify(title, "הטקסט מחכה ב־Beam" if he else "The text is waiting in Beam",
+                               ["default", "הצג" if he else "Show"], urgency=1)
+            if nid:
+                self.notif_to_offer[nid] = ("text", entry)
+            return
+        paths = entry.get("paths") or []
+        folder = GLib.markup_escape_text(os.path.basename(os.path.dirname(paths[0]))) if paths else ""
+        what = GLib.markup_escape_text(summary_txt)
+        if not folder:
+            body = what
+        elif he:
+            body = f"{what} נשמר ב־{folder}"
+        else:
+            body = f"{what} saved to {folder}"
         actions = (
             ["open", "פתח", "folder", "הצג בתיקייה"]
             if he
@@ -193,6 +213,8 @@ class DesktopNotifier:
                 self.post_action({"action": "reveal_path", "path": paths[0]})
             else:
                 GLib.idle_add(self.present_cb)
+        elif kind == "text":
+            GLib.idle_add(self.present_cb)
 
 
 class BeamApplication(Gtk.Application):
@@ -209,6 +231,7 @@ class BeamApplication(Gtk.Application):
         self.pending_cli_files: list[str] = []
         self.page_loaded = False
         self.sse_stop = False
+        self.awake = 0
         self.notifier = DesktopNotifier(self._post_action_bg, self._present_window)
 
     def _request(self, path: str, data: bytes | None = None, session: dict | None = None):
@@ -224,10 +247,16 @@ class BeamApplication(Gtk.Application):
         if not session:
             return False
         try:
-            with urllib.request.urlopen(self._request("/api/state", session=session), timeout=0.6) as resp:
-                if resp.status == 200:
-                    self.session = session
-                    return True
+            # The file may be left over from a crash, and the port may belong to somebody else's
+            # program by now. Whoever answers has to show that they know the key.
+            ask = secrets.token_hex(16)
+            url = f"http://127.0.0.1:{int(session['port'])}/hello?ask={ask}"
+            with urllib.request.urlopen(url, timeout=0.6) as resp:
+                said = resp.read(200).decode("ascii", "replace")
+            known = hmac.new(session["key"].encode(), f"beam {session['port']} {ask}".encode(), "sha256")
+            if hmac.compare_digest(said, known.hexdigest()):
+                self.session = session
+                return True
         except Exception:
             pass
         return False
@@ -273,6 +302,8 @@ class BeamApplication(Gtk.Application):
                             data = msg.get("data") or {}
                             if mtype == "state":
                                 cur_lang = (data.get("me") or {}).get("language", cur_lang)
+                                moving = any(t.get("status") == "transferring" for t in data.get("transfers") or [])
+                                GLib.idle_add(self._stay_awake, moving, cur_lang == "he")
                             elif mtype == "incoming_prompt":
                                 GLib.idle_add(self._present_window)
                                 GLib.idle_add(self.notifier.notify_incoming, data, cur_lang)
@@ -298,6 +329,16 @@ class BeamApplication(Gtk.Application):
             except Exception:
                 pass
         threading.Thread(target=run, daemon=True).start()
+
+    def _stay_awake(self, moving: bool, he: bool):
+        """Hours of copying are often left alone, so the computer must not fall asleep in the middle."""
+        if moving and not self.awake:
+            why = "קבצים בהעברה" if he else "Files are on their way"
+            self.awake = self.inhibit(self.window, Gtk.ApplicationInhibitFlags.SUSPEND, why)
+        elif not moving and self.awake:
+            self.uninhibit(self.awake)
+            self.awake = 0
+        return False
 
     def _present_window(self):
         if self.window:
@@ -363,6 +404,7 @@ class BeamApplication(Gtk.Application):
         self.webview = WebKit2.WebView.new_with_user_content_manager(content_mgr)
         settings = self.webview.get_settings()
         settings.set_enable_webaudio(True)
+        settings.set_enable_webgl(True)  # draws the glass
 
         # Native OS file drag-and-drop into window
         self.webview.drag_dest_add_uri_targets()
@@ -429,6 +471,8 @@ class BeamApplication(Gtk.Application):
         if cmd == "pick_files":
             mode = msg.get("mode", "send")
             GLib.idle_add(self._open_file_dialog, mode, msg.get("lang") == "he")
+        elif cmd == "pick_folder":
+            GLib.idle_add(self._open_folder_dialog, msg.get("lang") == "he", str(msg.get("from") or ""))
         elif cmd == "paste_clipboard":
             GLib.idle_add(self._paste_clipboard)
         elif cmd == "quit":
@@ -456,6 +500,22 @@ class BeamApplication(Gtk.Application):
         dlg.destroy()
         return False
 
+    def _open_folder_dialog(self, he: bool = False, now: str = ""):
+        dlg = Gtk.FileChooserNative.new(
+            "התיקייה לקבצים שמגיעים" if he else "Folder for received files",
+            self.window,
+            Gtk.FileChooserAction.SELECT_FOLDER,
+            "בחירה" if he else "Choose",
+            "ביטול" if he else "Cancel",
+        )
+        if os.path.isdir(now):
+            dlg.set_current_folder(now)
+        if dlg.run() == Gtk.ResponseType.ACCEPT and (path := dlg.get_filename()) and self.webview:
+            js = f"window.beamReceiveNativeFolder && window.beamReceiveNativeFolder({json.dumps(path)});"
+            self.webview.evaluate_javascript(js, -1, None, None, None, None, None)
+        dlg.destroy()
+        return False
+
     def _paste_clipboard(self):
         cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         uris = cb.wait_for_uris() or []
@@ -475,6 +535,12 @@ class BeamApplication(Gtk.Application):
                 return False
             except Exception:
                 pass
+
+        # Words open in the text sheet, where the person sees them before they go anywhere.
+        text = cb.wait_for_text()
+        if text and self.webview:
+            js = f"window.beamReceiveNativeText && window.beamReceiveNativeText({json.dumps(text)});"
+            self.webview.evaluate_javascript(js, -1, None, None, None, None, None)
         return False
 
     def _on_destroy(self, *_args):

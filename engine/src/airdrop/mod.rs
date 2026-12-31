@@ -128,7 +128,7 @@ impl AirDropHandle {
         peer: PeerEndpoint,
         paths: Vec<PathBuf>,
         urls: Vec<String>,
-    ) -> Result<(), String> {
+    ) -> Result<String, String> {
         let addr = peer.airdrop_addr.ok_or("peer_gone")?;
         let my_name = { self.state.lock().device_name.clone() };
         let payload = if !urls.is_empty() {
@@ -198,9 +198,14 @@ impl AirDropHandle {
                     thumbnail: thumb_uri.clone(),
                     saved_paths: paths.iter().map(|p| p.display().to_string()).collect(),
                     urls: urls.clone(),
+                    text: None,
+                    as_file: false,
                     error: None,
                     code: None,
                     needs_confirm: false,
+                    can_retry: false,
+            agent: false,
+            agents_there: false,
                     started_ms: now_ms(),
                     updated_ms: now_ms(),
                     started_at: Instant::now(),
@@ -210,6 +215,7 @@ impl AirDropHandle {
             );
         }
         self.state.broadcast_state();
+        let id = transfer_id.clone();
 
         let state = self.state.clone();
         #[cfg(target_os = "linux")]
@@ -292,6 +298,8 @@ impl AirDropHandle {
                         thumbnail: thumb_uri,
                         paths: paths.iter().map(|p| p.display().to_string()).collect(),
                         urls,
+                        text: None,
+                        agent: false,
                         timestamp_ms: now_ms(),
                     });
                 }
@@ -307,7 +315,7 @@ impl AirDropHandle {
             }
         });
 
-        Ok(())
+        Ok(id)
     }
 }
 
@@ -351,7 +359,7 @@ async fn run_receiver_manager(
         reload.mark_unchanged();
         let (mode, my_name, download_dir) = {
             let s = state.lock();
-            (s.mode, s.device_name.clone(), s.download_dir.clone())
+            (s.mode, s.device_name.clone(), s.save_dir())
         };
 
         if mode == DiscoverMode::Off {
@@ -528,9 +536,14 @@ async fn handle_receiver_event(
                         thumbnail: thumbnail.clone(),
                         saved_paths: Vec::new(),
                         urls: urls.clone(),
+                        text: None,
+                        as_file: false,
                         error: None,
                     code: None,
                         needs_confirm: false,
+                        can_retry: false,
+            agent: false,
+            agents_there: false,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -564,6 +577,7 @@ async fn handle_receiver_event(
                 summary,
                 files,
                 urls,
+                is_text: false,
                 total_bytes,
                 created_ms: now_ms(),
                 timeout_secs: 45,
@@ -719,6 +733,8 @@ async fn finish_received(
                 thumbnail: t.thumbnail.clone(),
                 paths: t.saved_paths.clone(),
                 urls: t.urls.clone(),
+                text: None,
+                agent: false,
                 timestamp_ms: now_ms(),
             })
         } else {
@@ -760,6 +776,7 @@ fn upsert_airdrop_peer(
                 device_kind,
                 transport: "airdrop".into(),
                 trusted: false,
+                compared: false,
                 last_seen_ms: now_ms(),
                 last_seen: Instant::now(),
                 airdrop_addr: Some(addr),
@@ -767,6 +784,7 @@ fn upsert_airdrop_peer(
                 airdrop_flags: flags,
                 lan_addr: None,
                 direct_addr: None,
+                heard_from: None,
             },
         );
         is_new

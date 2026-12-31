@@ -17,12 +17,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::airdrop::AirDropHandle;
+use crate::chooser;
 use crate::embedded_assets;
 use crate::files::{self, PartFile};
 use crate::identity;
 use crate::lan_engine;
+use crate::mcp;
 use crate::state::{
-    AutoAcceptMode, DiscoverMode, HistoryEntry, SharedState, StagedFile, TransferView, now_ms,
+    AutoAcceptMode, DiscoverMode, HistoryEntry, Parcel, SharedState, StagedFile, TransferView, now_ms,
     classify_device, clean_label, random_hex, spool_dir,
 };
 use crate::thumb;
@@ -42,6 +44,23 @@ enum UiAction {
         paths: Vec<String>,
         #[serde(default)]
         urls: Vec<String>,
+        /// Alone, without files or links.
+        #[serde(default)]
+        text: Option<String>,
+        /// An AI agent asks. It reaches trusted computers only.
+        #[serde(default)]
+        agent: bool,
+    },
+    /// Looks for a computer at an address and, if one answers, keeps announcing us there.
+    AddAddress {
+        address: String,
+    },
+    RemoveAddress {
+        address: String,
+    },
+    /// Takes a finished transfer off the screen.
+    Dismiss {
+        id: String,
     },
     Scan,
     SetSettings {
@@ -57,6 +76,9 @@ enum UiAction {
         language: Option<String>,
         #[serde(default)]
         airdrop: Option<bool>,
+        /// The folder for received files, or "" for the usual Downloads.
+        #[serde(default)]
+        save_dir: Option<String>,
     },
     ToggleTrust {
         key: String,
@@ -78,6 +100,12 @@ enum UiAction {
         id: String,
     },
     RenewTurbo,
+    /// Sends again what did not arrive.
+    Retry {
+        id: String,
+    },
+    /// Lets the person pick the folder for received files, where the window can't ask itself.
+    ChooseFolder,
     Quit,
     OpenPath {
         path: String,
@@ -177,6 +205,10 @@ const HEAD_TIME: Duration = Duration::from_secs(15);
 /// How long an upload or download may stand still before it counts as broken.
 const STALL_TIME: Duration = Duration::from_secs(45);
 const CHUNK: usize = 256 << 10;
+/// How many seconds a program may wait for a letter before it asks again.
+const LONGEST_WAIT: u64 = 25;
+/// How much an agent is given to read in one go, in bytes.
+const LETTERS_AT_ONCE: usize = 60_000;
 
 fn stalled() -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, "stalled")
@@ -397,6 +429,32 @@ async fn send_error(stream: &mut TcpStream, status: &str, code: &str) -> io::Res
     send_json(stream, status, &serde_json::json!({ "ok": false, "error": code })).await
 }
 
+/// Shows whoever knows the key that we know it too, without giving it away.
+fn proof(key: &str, port: u16, ask: &str) -> String {
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key.as_bytes());
+    let tag = ring::hmac::sign(&key, format!("beam {port} {ask}").as_bytes());
+    tag.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Counts a request for as long as it takes, so that an engine that a command started doesn't
+/// close in the middle of an answer.
+struct OpenRequest(SharedState);
+
+impl OpenRequest {
+    fn new(state: &SharedState) -> Self {
+        state.lock().open_requests += 1;
+        Self(state.clone())
+    }
+}
+
+impl Drop for OpenRequest {
+    fn drop(&mut self) {
+        let mut s = self.0.lock();
+        s.open_requests -= 1;
+        s.last_request = Instant::now();
+    }
+}
+
 async fn serve_desktop_conn(
     mut stream: TcpStream,
     port: u16,
@@ -422,6 +480,11 @@ async fn serve_desktop_conn(
         stream.write_all(answer.as_bytes()).await?;
         return stream.flush().await;
     }
+    // Another program may ask who answers here, before it tells us anything.
+    if head.method == "GET" && head.path == "/hello" {
+        let proof = proof(&token, port, head.query.get("ask").map(String::as_str).unwrap_or_default());
+        return send_response(&mut stream, "200 OK", "text/plain", proof.as_bytes()).await;
+    }
     if !from_our_window(&head, port, &token) {
         send_response(&mut stream, "403 Forbidden", "text/plain", b"Open Beam from its icon.").await?;
         // Windows throws the answer away if the connection closes with something still unread.
@@ -438,6 +501,7 @@ async fn serve_desktop_conn(
         return Ok(());
     }
 
+    let _open = OpenRequest::new(&state);
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/") | ("GET", "/index.html") => {
             let html = asset(&root, "ui/desktop.html", embedded_assets::DESKTOP_HTML).await;
@@ -449,6 +513,10 @@ async fn serve_desktop_conn(
         }
         ("GET", "/assets/qrcode.min.js") => {
             let js = asset(&root, "assets/qrcode.min.js", embedded_assets::QRCODE_JS).await;
+            send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js).await
+        }
+        ("GET", "/glass.js") => {
+            let js = asset(&root, "ui/glass.js", embedded_assets::GLASS_JS).await;
             send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js).await
         }
         ("GET", p) if p.starts_with("/assets/devices/") => {
@@ -467,6 +535,57 @@ async fn serve_desktop_conn(
             let snap = state.snapshot();
             let val = serde_json::to_value(snap).unwrap_or(serde_json::Value::Null);
             send_json(&mut stream, "200 OK", &val).await
+        }
+        // The whole of a text, of which the state holds only the beginning.
+        ("GET", "/api/text") => {
+            let id = head.query.get("id").cloned().unwrap_or_default();
+            let text = state.lock().texts.get(&id).cloned();
+            match text {
+                Some(t) => send_response(&mut stream, "200 OK", "text/plain; charset=utf-8", t.as_bytes()).await,
+                None => send_response(&mut stream, "404 Not Found", "text/plain", b"Not Found").await,
+            }
+        }
+        // What arrived for AI agents: at once, or when something comes within "wait" seconds.
+        ("GET", "/api/letters") => {
+            let number = |name: &str| head.query.get(name).and_then(|v| v.parse::<u64>().ok());
+            let (mut after, wait) = (number("after").unwrap_or(0), number("wait").unwrap_or(0).min(LONGEST_WAIT));
+            let run = state.lock().letters_run.clone();
+            // The numbers of an engine that ran before mean nothing here.
+            if head.query.get("run").is_some_and(|r| *r != run) {
+                after = 0;
+            }
+            let mut mail = state.mail.subscribe();
+            let until = tokio::time::Instant::now() + Duration::from_secs(wait);
+            let (letters, more) = loop {
+                let found = state.letters_after(after, LETTERS_AT_ONCE);
+                if !found.0.is_empty() {
+                    break found;
+                }
+                let mut byte = [0];
+                tokio::select! {
+                    news = tokio::time::timeout_at(until, mail.changed()) => if news.is_err() { break found },
+                    // It asks for nothing more, so this means that it left. What comes now is
+                    // for whoever asks next.
+                    _ = stream.read(&mut byte) => return Ok(()),
+                }
+            };
+            let last = letters.last().map_or(after, |l| l.n);
+            let answer = serde_json::json!({ "run": run, "last": last, "more": more, "letters": letters });
+            send_json(&mut stream, "200 OK", &answer).await?;
+            state.letters_seen(&letters);
+            Ok(())
+        }
+        ("GET", "/api/agents") => {
+            let trusted: Vec<String> = state.lock().contacts.values().cloned().collect();
+            let answer = serde_json::json!({ "command": mcp::add_command(), "trusted": trusted });
+            send_json(&mut stream, "200 OK", &answer).await
+        }
+        ("GET", "/api/letter") => {
+            let id = head.query.get("id").cloned().unwrap_or_default();
+            match state.letter(&id) {
+                Some(l) => send_json(&mut stream, "200 OK", &serde_json::json!(l)).await,
+                None => send_error(&mut stream, "404 Not Found", "letter_gone").await,
+            }
         }
         ("GET", "/api/events") => {
             let sse_head = concat!(
@@ -529,10 +648,7 @@ async fn serve_desktop_conn(
                 return send_error(&mut stream, "411 Length Required", "no_length").await;
             };
             // A folder of its own keeps the file's exact name.
-            let dir = spool_dir().join(random_hex(8));
-            tokio::fs::create_dir_all(&dir).await?;
-            #[cfg(unix)]
-            std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+            let dir = private_spool_dir().await?;
             match save_body(&mut stream, &head, total, &dir, &name, |_| {}).await {
                 Ok(path) => {
                     let path = path.display().to_string();
@@ -580,6 +696,73 @@ async fn serve_desktop_conn(
     }
 }
 
+/// Apple's AirDrop takes files and links only, so a text goes to it as a text file.
+async fn text_as_file(state: &SharedState, text: &str) -> io::Result<PathBuf> {
+    if text.trim().is_empty() {
+        return Err(io::Error::other("nothing_to_send"));
+    }
+    let dir = private_spool_dir().await?;
+    let path = dir.join(lan_engine::text_file_name(&state.lock().language));
+    tokio::fs::write(&path, text).await?;
+    Ok(path)
+}
+
+/// A text is on the disk only while AirDrop needs it there.
+async fn remove_when_done(state: SharedState, transfer: Option<String>, file: PathBuf) {
+    let going = |id: &str| {
+        let s = state.lock();
+        s.transfers.iter().any(|t| t.id == id && matches!(t.status.as_str(), "asking" | "transferring"))
+    };
+    while transfer.as_deref().is_some_and(going) {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    if let Some(dir) = file.parent() {
+        let _ = tokio::fs::remove_dir_all(dir).await;
+    }
+}
+
+/// A new folder that only this user can open, for something on its way out.
+async fn private_spool_dir() -> io::Result<PathBuf> {
+    let dir = spool_dir().join(random_hex(8));
+    tokio::fs::create_dir_all(&dir).await?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    Ok(dir)
+}
+
+async fn send_parcel(state: &SharedState, airdrop: &AirDropHandle, parcel: Parcel) -> Result<String, String> {
+    let kept = parcel.clone();
+    let Parcel { peer_id, mut paths, urls, text, agent } = parcel;
+    let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
+    let sent = if peer.transport == "airdrop" {
+        // AirDrop proves only a name.
+        if agent {
+            return Err("not_trusted".into());
+        }
+        let words = match text {
+            Some(text) => Some(text_as_file(state, &text).await.map_err(|e| e.to_string())?),
+            None => None,
+        };
+        paths.extend(words.clone());
+        let sent = airdrop.send_to_peer(peer, paths, urls).await;
+        if let Some(file) = words {
+            if let Ok(id) = &sent
+                && let Some(t) = state.lock().transfers.iter_mut().find(|t| t.id == *id)
+            {
+                t.as_file = true;
+            }
+            tokio::spawn(remove_when_done(state.clone(), sent.clone().ok(), file));
+        }
+        sent
+    } else {
+        lan_engine::send(state.clone(), peer, paths, urls, text, agent).await
+    };
+    if let Ok(id) = &sent {
+        state.keep_parcel(id, kept);
+    }
+    sent
+}
+
 async fn handle_action(
     state: &SharedState,
     airdrop: &AirDropHandle,
@@ -601,15 +784,18 @@ async fn handle_action(
             peer_id,
             paths,
             urls,
+            text,
+            agent,
         } => {
-            let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
-            let path_bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-            if peer.transport == "airdrop" {
-                airdrop.send_to_peer(peer, path_bufs, urls).await?;
-            } else {
-                lan_engine::send(state.clone(), peer, path_bufs, urls).await?;
-            }
-            Ok("ok".into())
+            let paths = paths.into_iter().map(PathBuf::from).collect();
+            send_parcel(state, airdrop, Parcel { peer_id, paths, urls, text, agent }).await
+        }
+        UiAction::AddAddress { address } => lan_engine::add_address(state, &address).await,
+        UiAction::RemoveAddress { address } => {
+            if lan_engine::remove_address(state, &address) { Ok("ok".into()) } else { Err("address_gone".into()) }
+        }
+        UiAction::Dismiss { id } => {
+            if state.dismiss(&id) { Ok("ok".into()) } else { Err("transfer_gone".into()) }
         }
         UiAction::Scan => {
             state.scan_trigger.notify_one();
@@ -622,7 +808,11 @@ async fn handle_action(
             theme,
             language,
             airdrop: airdrop_on,
+            save_dir,
         } => {
+            if let Some(dir) = save_dir {
+                state.choose_folder((!dir.is_empty()).then(|| PathBuf::from(dir)))?;
+            }
             state.change_settings(name.as_deref(), mode, auto_accept, theme, language);
             if let Some(on) = airdrop_on {
                 airdrop.switch(on).await?;
@@ -686,6 +876,30 @@ async fn handle_action(
             state.renew_turbo();
             Ok("ok".into())
         }
+        UiAction::Retry { id } => {
+            let parcel = {
+                let s = state.lock();
+                let ready = s.transfers.iter().any(|t| t.id == id && t.can_retry);
+                s.parcels.get(&id).filter(|_| ready).cloned().ok_or("transfer_gone")?
+            };
+            let sent = send_parcel(state, airdrop, parcel).await?;
+            state.dismiss(&id);
+            Ok(sent)
+        }
+        UiAction::ChooseFolder => {
+            let (lang, now) = {
+                let s = state.lock();
+                (s.language.clone(), s.save_dir())
+            };
+            let Some(dir) = tokio::task::spawn_blocking(move || chooser::folder(&lang, &now))
+                .await
+                .map_err(|e| e.to_string())??
+            else {
+                return Ok("cancelled".into());
+            };
+            state.choose_folder(Some(dir))?;
+            Ok("ok".into())
+        }
         UiAction::Quit => {
             state.quit.notify_one();
             Ok("ok".into())
@@ -718,7 +932,7 @@ async fn handle_action(
             Ok("ok".into())
         }
         UiAction::OpenDownloads => {
-            let dir = { state.lock().download_dir.clone() };
+            let dir = { state.lock().save_dir() };
             open_system_target(&dir.display().to_string());
             Ok("ok".into())
         }
@@ -907,7 +1121,7 @@ async fn serve_turbo_conn(
                 .and_then(|s| clean_label(s))
                 .unwrap_or_else(|| format!("Phone · {}", peer_addr.ip()));
             let device_kind = classify_device(&sender_label, "").to_string();
-            let download_dir = { state.lock().download_dir.clone() };
+            let download_dir = { state.lock().save_dir() };
 
             let tid = format!("turbo-{}", random_hex(5));
             {
@@ -931,9 +1145,14 @@ async fn serve_turbo_conn(
                         thumbnail: None,
                         saved_paths: Vec::new(),
                         urls: Vec::new(),
+                        text: None,
+                        as_file: false,
                         error: None,
                         code: None,
                         needs_confirm: false,
+                        can_retry: false,
+                        agent: false,
+                        agents_there: false,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -999,6 +1218,8 @@ async fn serve_turbo_conn(
                 thumbnail: thumb_uri,
                 paths: vec![saved_str.clone()],
                 urls: Vec::new(),
+                text: None,
+                agent: false,
                 timestamp_ms: now_ms(),
             });
 
@@ -1030,20 +1251,31 @@ fn attachment(name: &str) -> String {
     format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{encoded}")
 }
 
+/// Held while Beam starts, until others can find it. `None` if it can't be had, which must not
+/// keep Beam from starting.
+pub async fn start_lock() -> Option<std::fs::File> {
+    let dir = crate::state::config_dir();
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("start.lock")).ok()?;
+    for _ in 0..300 {
+        match file.try_lock() {
+            Ok(()) => return Some(file),
+            Err(std::fs::TryLockError::WouldBlock) => tokio::time::sleep(Duration::from_millis(50)).await,
+            Err(std::fs::TryLockError::Error(_)) => return None,
+        }
+    }
+    None
+}
+
 /// The window address of a copy of Beam that this user already runs. A copy of another version
 /// was left running by an update: it is closed, so that the new one takes its place.
 pub async fn running_window_url() -> Option<String> {
-    let text = std::fs::read_to_string(crate::state::session_path()).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let port = u16::try_from(v["port"].as_u64()?).ok()?;
-    let key = v["key"].as_str()?;
-    if ask_engine(port, key, "GET", "/api/state", "").await? != 200 {
-        return None;
+    let engine = Running::find().await?;
+    let port = engine.port;
+    if engine.version == env!("CARGO_PKG_VERSION") {
+        return Some(window_url(port, &engine.key));
     }
-    if v["version"] == env!("CARGO_PKG_VERSION") {
-        return Some(window_url(port, key));
-    }
-    ask_engine(port, key, "POST", "/api/action", r#"{"action":"quit"}"#).await?;
+    engine.ask("POST", "/api/action", r#"{"action":"quit"}"#, QUICK).await?;
     for _ in 0..50 {
         if TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.is_err() {
             break;
@@ -1053,21 +1285,68 @@ pub async fn running_window_url() -> Option<String> {
     None
 }
 
-/// Sends one request to a running engine and returns the status of its answer.
-async fn ask_engine(port: u16, key: &str, method: &str, path: &str, body: &str) -> Option<u16> {
-    let ask = async {
-        let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.ok()?;
-        let req = format!(
-            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nCookie: {}={key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
-            cookie_name(port),
-            body.len()
-        );
-        s.write_all(req.as_bytes()).await.ok()?;
-        let mut start = [0u8; 12];
-        s.read_exact(&mut start).await.ok()?;
-        std::str::from_utf8(&start).ok()?.strip_prefix("HTTP/1.1 ")?.parse().ok()
-    };
-    tokio::time::timeout(Duration::from_secs(2), ask).await.ok()?
+/// How long a running engine may take for an answer that it has ready.
+pub const QUICK: Duration = Duration::from_secs(2);
+
+/// An engine that this user already runs, as another program of theirs reaches it.
+pub struct Running {
+    port: u16,
+    key: String,
+    pub version: String,
+}
+
+impl Running {
+    /// Only a user who can read the session file finds it.
+    pub async fn find() -> Option<Self> {
+        let text = std::fs::read_to_string(crate::state::session_path()).ok()?;
+        let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+        let engine = Self {
+            port: u16::try_from(v["port"].as_u64()?).ok()?,
+            key: v["key"].as_str()?.into(),
+            version: v["version"].as_str().unwrap_or_default().into(),
+        };
+        // The file may be left over from a crash, and the port may belong to somebody else's
+        // program by now. It gets nothing from us before it shows that it knows the key.
+        let ask = random_hex(16);
+        let (status, answer) = engine.send("GET", &format!("/hello?ask={ask}"), "", QUICK, false).await?;
+        if status == 200 && same_secret(&String::from_utf8_lossy(&answer), &proof(&engine.key, engine.port, &ask)) {
+            return Some(engine);
+        }
+        // Beam 3.1 can't show that. It is only ever asked to close.
+        let old = engine.version != env!("CARGO_PKG_VERSION");
+        (old && engine.ask("GET", "/api/state", "", QUICK).await?.0 == 200).then_some(engine)
+    }
+
+    /// Sends one request and returns the status and the body of the answer.
+    pub async fn ask(&self, method: &str, path: &str, body: &str, within: Duration) -> Option<(u16, Vec<u8>)> {
+        self.send(method, path, body, within, true).await
+    }
+
+    async fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: &str,
+        within: Duration,
+        with_key: bool,
+    ) -> Option<(u16, Vec<u8>)> {
+        let cookie = if with_key { format!("Cookie: {}={}\r\n", cookie_name(self.port), self.key) } else { String::new() };
+        let ask = async {
+            let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).await.ok()?;
+            let req = format!(
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{cookie}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                self.port,
+                body.len()
+            );
+            s.write_all(req.as_bytes()).await.ok()?;
+            let mut answer = Vec::new();
+            s.read_to_end(&mut answer).await.ok()?;
+            let cut = find_double_crlf(&answer)?;
+            let status = std::str::from_utf8(answer.get(..12)?).ok()?.strip_prefix("HTTP/1.1 ")?.parse().ok()?;
+            Some((status, answer.split_off(cut + 4)))
+        };
+        tokio::time::timeout(within, ask).await.ok()?
+    }
 }
 
 pub fn window_url(port: u16, key: &str) -> String {

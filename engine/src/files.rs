@@ -210,6 +210,16 @@ pub fn mark_all_from_network(path: &Path) {
     }
 }
 
+/// How much more fits on the disk of `dir`, where the system can tell.
+pub fn free_space(dir: &Path) -> Option<u64> {
+    // Lets a test fill the disk without filling it.
+    #[cfg(debug_assertions)]
+    if let Some(n) = std::env::var("BEAM_FREE_SPACE").ok().and_then(|n| n.parse().ok()) {
+        return Some(n);
+    }
+    fs4::available_space(dir).ok()
+}
+
 /// Files that run code when opened. Beam shows them in their folder instead of running them.
 pub fn runs_code(path: &Path) -> bool {
     let ext = path

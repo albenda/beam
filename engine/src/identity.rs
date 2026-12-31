@@ -38,21 +38,40 @@ pub fn is_fingerprint(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// Writes a file that only its owner can read.
+/// Writes a file that only its owner can read. Whoever reads it meanwhile, or after a power
+/// cut, finds the old content or the new, never half of it.
 pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
     use std::io::Write;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
+    // Someone may keep the real file elsewhere, with a link to it here.
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut mark = [0u8; 6];
+    getrandom::fill(&mut mark).map_err(|e| io::Error::other(e.to_string()))?;
+    let part = path.with_extension(format!("{}.part", hex(&mark)));
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path)?;
-    // An older file keeps its mode when reopened, so set it either way.
-    #[cfg(unix)]
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    file.write_all(data)
+    let mut file = options.open(&part)?;
+    let mut done = file.write_all(data).and_then(|()| file.sync_all());
+    drop(file);
+    if done.is_ok() {
+        done = std::fs::rename(&part, &path);
+        // Windows refuses while another program has the file open, for a virus check perhaps.
+        for _ in 0..20 {
+            if !cfg!(windows) || done.is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            done = std::fs::rename(&part, &path);
+        }
+    }
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    done
 }
 
 impl Identity {
