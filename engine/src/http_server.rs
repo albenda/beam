@@ -466,6 +466,10 @@ async fn serve_desktop_conn(
             let js = asset(&root, "assets/qrcode.min.js", embedded_assets::QRCODE_JS).await;
             send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js).await
         }
+        ("GET", "/glass.js") => {
+            let js = asset(&root, "ui/glass.js", embedded_assets::GLASS_JS).await;
+            send_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", &js).await
+        }
         ("GET", p) if p.starts_with("/assets/devices/") => {
             let fname = Path::new(&p["/assets/devices/".len()..])
                 .file_name()

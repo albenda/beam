@@ -378,6 +378,7 @@ class BeamApplication(Gtk.Application):
         self.webview = WebKit2.WebView.new_with_user_content_manager(content_mgr)
         settings = self.webview.get_settings()
         settings.set_enable_webaudio(True)
+        settings.set_enable_webgl(True)  # draws the glass
 
         # Native OS file drag-and-drop into window
         self.webview.drag_dest_add_uri_targets()

@@ -819,3 +819,22 @@ fn a_command_that_ends_leaves_the_others_alone() {
     assert_eq!(b.received()[0].1.len(), 3 << 20);
     wait("the helper to close", || (!dir.path().join("config/session.json").exists()).then_some(()));
 }
+
+/// Everything the window asks for is there, and only the window gets it.
+#[test]
+fn the_window_has_its_glass_and_its_devices() {
+    let a = Beam::start("Alpha", free_udp_port());
+    let get = |path: &str, cookie: &str| {
+        http(a.port, &format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{cookie}\r\n", a.port), b"")
+    };
+    let cookie = format!("Cookie: {}\r\n", a.cookie);
+    for what in ["beam", "desktop", "ipad", "iphone", "mac", "macbook"] {
+        let picture = get(&format!("/assets/devices/{what}.webp"), &cookie);
+        assert_eq!(picture.status, 200, "{what}");
+        assert_eq!(&picture.body[8..12], b"WEBP", "{what}");
+    }
+    let glass = get("/glass.js", &cookie);
+    assert!(glass.status == 200 && glass.body.windows(9).any(|w| w == b"BeamGlass"));
+    assert_eq!(get("/glass.js", "").status, 403);
+    assert_eq!(get("/assets/devices/..%2F..%2FCargo.toml", &cookie).status, 404);
+}

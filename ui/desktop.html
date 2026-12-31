@@ -30,7 +30,7 @@
   }
   [data-theme="dark"] {
     color-scheme: dark;
-    --canvas: #161618;
+    --canvas: #141416;
     --surface: #242427;
     --raised: #2A2A2E;
     --fill: rgba(255, 255, 255, 0.075);
@@ -371,6 +371,144 @@
   [dir="rtl"] .history-drawer { animation-name: slide-rtl; }
   @keyframes slide-rtl { from { opacity: 0; translate: -30px 0; } }
 
+  /* ---------- Glass (glass.js draws it; this is what stands on it) ---------- */
+  .glass-lower, .glass-upper { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .glass-lower { z-index: 0; display: none; }
+  .glass-upper { position: fixed; z-index: 45; }
+  .gl .glass-lower { display: block; }
+  .gl .radar-ring, .gl .radar-pulse { display: none; }
+  .gl [data-glass] { background: none; box-shadow: none; }
+  .gl .scrim, .gl .drawer-scrim { background: none; }
+  .gl .stage-hint { background: none; }
+  .gl .drop-veil { z-index: 46; }
+
+  :root {
+    --well: rgba(255, 255, 255, 0.55); --well-line: rgba(20, 30, 60, 0.13);
+    --key: rgba(255, 255, 255, 0.62); --key-hover: rgba(255, 255, 255, 0.92);
+    --key-rim: inset 0 0 0 0.5px rgba(20, 30, 60, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 3px rgba(20, 30, 60, 0.10);
+    --blue: linear-gradient(#2F7BF5, #135FE0); --blue-hover: linear-gradient(#4389F8, #1A68EA);
+    --blue-rim: inset 0 0 0 0.5px rgba(0, 40, 130, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px -6px rgba(19, 95, 224, 0.55);
+  }
+  [data-theme="dark"] {
+    --well: rgba(0, 0, 0, 0.26); --well-line: rgba(255, 255, 255, 0.10);
+    --key: rgba(255, 255, 255, 0.10); --key-hover: rgba(255, 255, 255, 0.17);
+    --key-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.25);
+    --blue: linear-gradient(#4A8FFA, #2A71EE); --blue-hover: linear-gradient(#5E9CFB, #377CF3);
+    --blue-rim: inset 0 0 0 0.5px rgba(160, 200, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 20px -8px rgba(42, 113, 238, 0.9);
+  }
+
+  /* The layout of the main screen */
+  .topbar { padding-top: 16px; }
+  .top-actions { padding: 3px; border-radius: 999px; gap: 0; }
+  .top-actions .btn { height: 32px; }
+  .gl .top-actions .btn:hover { background: var(--fill); }
+  .top-actions .btn-round { width: 34px; }
+  .corner .btn { height: 42px; padding: 0 19px; font-size: 14px; }
+  .corner { gap: 10px; }
+  .gl .corner .btn:hover:not(:disabled), .gl .corner .btn:active:not(:disabled) { background: none; transform: none; }
+  .avatar-wrap { width: 128px; height: 128px; margin-bottom: 8px; }
+  .progress-ring-svg { width: 128px; height: 128px; }
+  .peer-card { width: 164px; }
+  .device-art { width: 90px; height: 90px; transition: transform 320ms var(--spring); }
+  .self-orb { width: 84px; height: 84px; }
+  .self-orb img { width: 60px; height: 60px; transition: transform 320ms var(--spring); }
+  .gl .peer-card { animation-name: show; }
+  .gl .peer-card:hover .avatar-circle, .gl .peer-card:active .avatar-circle, .gl .peer-card.drop-target .avatar-circle, .gl .self-orb:hover { transform: none; }
+  .gl .peer-card.drop-target .avatar-circle { box-shadow: 0 0 0 2.5px var(--accent); }
+  .gl .peer-card:hover .device-art, .gl .self-orb:hover img { transform: scale(1.06); }
+  .gl .peer-card:active .device-art, .gl .self-orb:active img { transform: scale(0.95); }
+  .peer-card:focus-visible { outline-offset: -4px; border-radius: 26px; }
+  .peer-trust-btn { background: var(--key); box-shadow: var(--key-rim); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--ink-2); }
+  @keyframes show { from { opacity: 0; } }
+
+  /* A transfer, and a text that arrived */
+  .self-name { transition: opacity 160ms; }
+  /* Many devices: smaller, so two rows fit; more than that scroll under a soft edge. */
+  .many .peer-card { width: 128px; padding: 4px 4px 2px; }
+  .many .avatar-wrap, .many .progress-ring-svg { width: 86px; height: 86px; }
+  .many .avatar-wrap { margin-bottom: 4px; }
+  .many .avatar-circle { inset: 4.5px; }
+  .many .device-art { width: 56px; height: 56px; }
+  .many .peer-trust-btn { top: 2px; inset-inline-end: 16px; transform: scale(0.86); }
+  .peers-arena.many { gap: 6px 12px; }
+  .peers-arena.scrolls { align-content: flex-start; padding-block: 14px; -webkit-mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); }
+  .gl .empty .btn { background: none; box-shadow: none; }
+  .choosing .self-name { opacity: 0; }
+  .transfer-island { width: min(620px, calc(100vw - 36px)); bottom: 170px; border-radius: 26px; padding: 14px 16px; gap: 14px; }
+  .gl .transfer-island, .gl .queued-banner, .gl .toast-pill { animation: show 260ms ease 60ms both; }
+  .island-thumb, .hist-thumb { background: var(--key); box-shadow: var(--key-rim); color: var(--ink-2); border-radius: 13px; }
+  .island-thumb img { border-radius: inherit; }
+  .island-title { font-size: 14.5px; }
+  .island-meta, .island-speed { color: var(--ink-2); font-size: 12.5px; }
+  .island-code b { font-size: 22px; }
+  .progress-track { height: 6px; background: var(--well-line); }
+  .progress-fill { background: linear-gradient(90deg, #2F7BF5, #6FB0FF); }
+  [dir="rtl"] .progress-fill { background: linear-gradient(270deg, #2F7BF5, #6FB0FF); }
+  .progress-fill.done { background: var(--good); }
+  .text-note { align-items: flex-end; padding: 15px 16px 15px 20px; }
+  [dir="rtl"] .text-note { padding: 15px 20px 15px 16px; }
+  .note-from { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+  .note-from .icon { width: 15px; height: 15px; }
+  .note-from span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .island-text { font-size: 16.5px; font-weight: 500; line-height: 1.42; -webkit-line-clamp: 3; }
+  .text-note .btn { height: 36px; } .text-note .btn-round { width: 36px; } .text-note .btn-round .icon { width: 16px; }
+
+  /* Buttons that stand on a panel */
+  .glass-sheet .btn, .history-drawer .btn, .transfer-island .btn { background: var(--key); box-shadow: var(--key-rim); }
+  .glass-sheet .btn:hover:not(:disabled), .history-drawer .btn:hover:not(:disabled), .transfer-island .btn:hover:not(:disabled) { background: var(--key-hover); }
+  .glass-sheet .btn-primary, .history-drawer .btn-primary, .transfer-island .btn-primary { background: var(--blue); box-shadow: var(--blue-rim); }
+  .glass-sheet .btn-primary:hover:not(:disabled), .history-drawer .btn-primary:hover:not(:disabled), .transfer-island .btn-primary:hover:not(:disabled) { background: var(--blue-hover); }
+  .glass-sheet .btn-quiet, .history-drawer .btn-quiet { background: none; box-shadow: none; }
+
+  /* Sheets */
+  .glass-sheet { border-radius: 34px; padding: 26px; gap: 16px; scrollbar-width: none; }
+  .glass-sheet::-webkit-scrollbar, .drawer-list::-webkit-scrollbar { display: none; }
+  .gl .glass-sheet, .gl .history-drawer, .gl .menu { animation: none; }
+  .gl .glass-sheet > *, .gl .history-drawer > *, .gl .menu > * { animation: settle 320ms var(--spring) 180ms both; }
+  @keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+  .offer-title { font-size: 20px; }
+  .offer-sub { font-size: 13.5px; }
+  .offer-from .avatar-circle { width: 84px; height: 84px; background: var(--key); box-shadow: var(--key-rim); }
+  .offer-from .device-art { width: 66px; height: 66px; }
+  .pair-code-box { padding: 14px 18px; border-radius: 20px; background: var(--well); box-shadow: inset 0 0 0 0.5px var(--well-line), inset 0 1px 4px rgba(0, 0, 0, 0.10); }
+  .pair-code { font-size: 32px; letter-spacing: 0.03em; }
+  .offer-files-list, .whole-text, .group { background: var(--well); box-shadow: inset 0 0 0 0.5px var(--well-line); border-radius: 18px; }
+  .offer-preview-box { border-radius: 20px; }
+  .sheet-actions .btn { height: 46px; font-size: 14.5px; }
+  .trust-check-row input {
+    appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin: 0; flex: none; border-radius: 7px; cursor: pointer;
+    background: var(--well); box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  }
+  .trust-check-row input:checked { box-shadow: none; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 14px no-repeat; }
+  .text-input { border: 0; border-radius: 16px; height: 46px; background: var(--well); box-shadow: inset 0 0 0 0.5px var(--well-line), inset 0 1px 4px rgba(0, 0, 0, 0.10); transition: box-shadow 140ms ease; }
+  .text-input::placeholder { color: var(--ink-3); opacity: 1; }
+  .text-input:focus { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px var(--accent-soft); }
+  textarea.text-input { font-size: 15.5px; padding: 13px 16px; min-height: 128px; }
+  .big-input { height: 56px; font-size: 22px; font-weight: 550; text-align: center; font-variant-numeric: tabular-nums; }
+  .to-row { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-weight: 500; }
+  .to-list { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-height: 96px; overflow-y: auto; }
+  .to-chip {
+    display: inline-flex; align-items: center; gap: 7px; max-width: 210px; height: 40px; border: 0; border-radius: 20px; padding-inline: 7px 15px;
+    background: var(--key); box-shadow: var(--key-rim); font-weight: 550; cursor: pointer; transition: background-color 140ms ease;
+  }
+  .to-chip:hover { background: var(--key-hover); }
+  .to-chip img { width: 30px; height: 30px; }
+  .to-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .to-chip[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+  .seg-btn.active { background: var(--key-hover); box-shadow: var(--key-rim); }
+  .segmented { background: var(--well); box-shadow: inset 0 0 0 0.5px var(--well-line); border-radius: 999px; }
+  .seg-btn { border-radius: 999px; }
+
+  /* Recent, the menu, short messages */
+  .drawer-scrim { padding: 12px; }
+  .history-drawer { border-radius: 30px; }
+  .drawer-list { scrollbar-width: none; }
+  .menu { position: fixed; bottom: 46px; z-index: 61; padding: 7px; border-radius: 22px; }
+  .menu button { border-radius: 15px; padding: 9px 11px; }
+  .toast-pill { padding: 11px 20px; }
+  .gl .toast-pill[data-glass] { color: var(--ink); }
+  .toast-pill:not([data-glass]) { background: var(--ink); color: var(--canvas); }
+
   @media (max-width: 760px) { .corner .label { display: none; } .corner .btn { width: 40px; padding: 0; } .corner.end .btn { width: auto; padding: 0 16px; } .corner.end .label { display: inline; } }
   @media (max-height: 560px) { .peers-arena { bottom: 150px; } .has-transfer .peers-arena { bottom: 210px; } .self-orb { width: 54px; height: 54px; margin-bottom: 4px; } .self-orb img { width: 38px; height: 38px; } .transfer-island { bottom: 128px; } .radar-ring, .radar-pulse { bottom: 92px; } }
   @media (prefers-reduced-motion: reduce) {
@@ -382,9 +520,10 @@
 <body>
 <input type="file" id="browserFilePicker" multiple style="display:none" />
 <div class="app-shell" id="app">
+  <canvas class="glass-lower" id="glassLower" aria-hidden="true"></canvas>
   <header class="topbar">
-    <div class="brand"><img src="/assets/beam.svg" alt="" /><span>Beam</span></div>
-    <div class="top-actions">
+    <div class="brand"><img src="/assets/devices/beam.webp" alt="" /><span>Beam</span></div>
+    <div class="top-actions" id="topActions" data-glass="pill">
       <button class="btn btn-quiet" id="btnHistory">
         <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
         <span id="lblRecent"></span>
@@ -407,43 +546,45 @@
 
     <div class="stage-header">
       <div id="queuedBannerSlot"></div>
-      <div class="stage-hint" id="stageHint"></div>
+      <div class="stage-hint" id="stageHint" data-quiet></div>
     </div>
     <div class="peers-arena" id="peersArena"></div>
     <div id="transferIslandSlot"></div>
 
     <div class="self-node">
-      <button class="self-orb" id="selfOrb"><img id="selfArt" src="/assets/devices/desktop.png" alt="" /></button>
+      <button class="self-orb" id="selfOrb" data-glass="disc" data-origin><img id="selfArt" src="/assets/devices/desktop.webp" alt="" /></button>
       <button class="self-name bidi-auto" id="selfNameBtn"></button>
       <button class="self-visible" id="btnVisible" aria-haspopup="menu">
         <span id="selfVisibleText"></span>
         <svg class="icon" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
       </button>
-      <div id="menuSlot"></div>
     </div>
   </main>
 
   <div class="corner start">
-    <button class="btn" id="btnTurboQr">
+    <button class="btn" id="btnTurboQr" data-glass="pill">
       <svg class="icon" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M11 18h2"/></svg>
       <span class="label" id="lblPhone"></span>
     </button>
-    <button class="btn" id="btnSendText">
+    <button class="btn" id="btnSendText" data-glass="pill">
       <svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>
       <span class="label" id="lblText"></span>
     </button>
   </div>
   <div class="corner end">
-    <button class="btn btn-primary" id="btnPickFiles"><span class="label" id="lblSendFiles"></span></button>
+    <button class="btn btn-primary" id="btnPickFiles" data-glass="primary"><span class="label" id="lblSendFiles"></span></button>
   </div>
 </div>
 
+<canvas class="glass-upper" id="glassUpper" aria-hidden="true" style="display:none"></canvas>
+<div id="menuSlot"></div>
 <div id="modalSlot"></div>
 <div id="drawerSlot"></div>
 <div id="dropVeil" class="drop-veil" style="display:none">Drop files to send via Beam</div>
 <div class="toast-stack" id="toastStack"></div>
 
 <script src="/assets/qrcode.min.js"></script>
+<script src="/glass.js"></script>
 <script>
 (() => {
   const I18N = {
@@ -844,18 +985,21 @@
 
   function deviceArtPath(kind) {
     const known = ['iphone', 'ipad', 'macbook', 'mac'].includes(kind);
-    return `/assets/devices/${known ? kind : 'desktop'}.png`;
+    return `/assets/devices/${known ? kind : 'desktop'}.webp`;
   }
 
   function deviceSvg(kind, cls = 'device-art') {
     return `<img class="${cls}" src="${deviceArtPath(kind)}" alt="" />`;
   }
 
+  let toasts = 0;
   function showToast(msg) {
     const stack = document.getElementById('toastStack');
     const el = document.createElement('div');
     el.className = 'toast-pill';
     el.textContent = msg;
+    // Over an open sheet a message stays an ordinary one: its glass would lie under the sheet's words.
+    if (!activeModal && !drawerOpen && !snap?.incoming.length) { el.dataset.glass = 'toast'; el.dataset.piece = `toast-${++toasts}`; }
     stack.appendChild(el);
     setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 3200);
   }
@@ -1080,7 +1224,7 @@
         ? queuedFiles[0].split(/[\\/]/).pop()
         : t.filesReady(queuedFiles.length);
       patch(qSlot, `
-        <div class="queued-banner">
+        <div class="queued-banner" data-glass="primary" data-piece="queue">
           <span class="bidi-auto">${esc(label)}</span>
           <button class="queued-cancel" id="btnClearQueue">${esc(t.cancel)}</button>
         </div>`);
@@ -1094,6 +1238,7 @@
 
     renderPeers();
     renderTransferIsland();
+    lightUp();
     renderModals();
     if (drawerOpen) renderDrawer();
     else document.getElementById('drawerSlot').innerHTML = '';
@@ -1134,13 +1279,13 @@
     if (!snap.peers.length) {
       arena.dataset.html = '';
       patch(arena, `
-        <div class="empty">
+        <div class="empty" data-quiet>
           <div class="empty-title">${esc(t.emptyTitle)}</div>
           <div class="empty-desc">${t.emptyDesc(esc(snap.me.name))}${snap.me.platform === 'macos' ? `<br>${esc(t.emptyMac)}` : ''}</div>
           <div class="empty-actions">
-            <button class="btn" id="btnEmptyScan">${esc(t.scanNow)}</button>
-            <button class="btn" id="btnEmptyQr">${esc(t.connectPhone)}</button>
-            <button class="btn" id="btnEmptyAddress">${esc(t.byAddress)}</button>
+            <button class="btn" id="btnEmptyScan" data-glass="pill">${esc(t.scanNow)}</button>
+            <button class="btn" id="btnEmptyQr" data-glass="pill">${esc(t.connectPhone)}</button>
+            <button class="btn" id="btnEmptyAddress" data-glass="pill">${esc(t.byAddress)}</button>
           </div>
         </div>`);
       document.getElementById('btnEmptyScan').onclick = () => {
@@ -1187,12 +1332,12 @@
       }
 
       return `
-        <div class="peer-card" data-key="${esc(p.id)}" data-peer-id="${esc(p.id)}" style="--drop:${snap.peers.length > 5 ? 0 : Math.round((i - middle) ** 2 * 13)}px">
+        <div class="peer-card" data-swell role="button" tabindex="0" data-key="${esc(p.id)}" data-peer-id="${esc(p.id)}" style="--drop:${snap.peers.length > 5 ? 0 : Math.round((i - middle) ** 2 * 13)}px">
           <button class="peer-trust-btn ${p.trusted ? 'trusted' : ''}" ${p.transport === 'lan' ? '' : 'style="display:none"'} data-trust-id="${esc(p.id)}" data-trust-name="${esc(p.name)}" data-trusted="${p.trusted}" title="${esc(p.trusted ? t.trustTipOn : t.trustTipOff)}">
             <svg class="icon" viewBox="0 0 24 24"><path d="M12 3 5 6v5.2c0 4.4 2.9 7.8 7 9.8 4.1-2 7-5.4 7-9.8V6z"/>${p.trusted ? '<path d="m8.8 12 2.3 2.3 4.2-4.4"/>' : ''}</svg>
           </button>
           <div class="avatar-wrap">
-            <div class="avatar-circle">${deviceSvg(p.device_kind)}</div>
+            <div class="avatar-circle" data-glass="disc" data-piece="${esc(p.id)}">${deviceSvg(p.device_kind)}</div>
             ${ringHtml}
           </div>
           <div class="peer-name bidi-auto">${esc(p.name)}</div>
@@ -1216,8 +1361,9 @@
 
     arena.querySelectorAll('.peer-card').forEach(card => {
       const pid = card.dataset.peerId;
-      card.onmouseenter = () => { hoveredPeerId = pid; };
-      card.onmouseleave = () => { if (hoveredPeerId === pid) hoveredPeerId = null; };
+      card.onmouseenter = () => { hoveredPeerId = pid; lightUp(); };
+      card.onkeydown = (e) => { if (e.target === card && !snap.incoming.length && !activeModal && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); } };
+      card.onmouseleave = () => { if (hoveredPeerId === pid) { hoveredPeerId = null; lightUp(); } };
       card.onclick = () => {
         if (queuedFiles.length > 0) {
           const toSend = [...queuedFiles];
@@ -1230,6 +1376,27 @@
     });
   }
 
+  /** Tells the light where to point, and lets drops of glass run while something is on its way. */
+  addEventListener('resize', () => { if (snap) lightUp(); });
+  function lightUp() {
+    const busy = snap.transfers.find(x => ['asking', 'transferring'].includes(x.status));
+    const arena = document.getElementById('peersArena');
+    arena.classList.toggle('many', snap.peers.length > 5 || (innerHeight < 560 && Boolean(busy)));
+    arena.classList.remove('scrolls');
+    arena.classList.toggle('scrolls', arena.scrollHeight > arena.clientHeight + 4);
+    // A line that was still showing steps off the glass when a panel opens over it.
+    if (activeModal || drawerOpen || snap.incoming.length) document.querySelectorAll('.toast-pill[data-glass]').forEach(el => el.removeAttribute('data-glass'));
+    const aimed = document.querySelector('.peer-card.drop-target')?.dataset.peerId;
+    window.BeamGlass?.tell({
+      dark: document.documentElement.dataset.theme === 'dark',
+      searching: !snap.peers.length,
+      off: snap.me.mode === 'Off',
+      asking: Boolean(busy),
+      target: aimed || busy?.peer_id || hoveredPeerId,
+      flying: busy?.status === 'transferring' && busy.peer_id ? (busy.direction === 'send' ? 'out' : 'in') : null,
+    });
+  }
+
   const waitsToBeCopied = (tx) => Boolean(tx.text) && tx.direction === 'receive' && tx.status === 'completed';
   const TEXT_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>';
 
@@ -1237,20 +1404,19 @@
     const t = T();
     wholeText(tx);
     return `
-      <div class="transfer-island" data-key="${esc(tx.id)}-text">
-        <div class="island-thumb">${TEXT_ICON}</div>
+      <div class="transfer-island text-note" data-key="${esc(tx.id)}-text" data-glass="card" data-piece="island">
         <div class="island-body">
-          <div class="island-meta"><span>${t.textFrom(esc(tx.peer_name))}</span></div>
+          <div class="note-from">${TEXT_ICON}<span>${t.textFrom(esc(tx.peer_name))}</span></div>
           <div class="island-text" dir="auto">${esc(tx.text.preview.trim())}</div>
         </div>
         <div class="island-actions" data-key="actions">
-          <button class="btn btn-small btn-primary" data-copy="${esc(tx.id)}" data-then="dismiss">${esc(t.copy)}</button>
-          <button class="btn btn-small btn-round" style="width:28px" data-read="${esc(tx.id)}" title="${esc(t.textRead)}" aria-label="${esc(t.textRead)}">${READ_ICON}</button>
-          <button class="btn btn-small btn-round" style="width:28px" data-dismiss="${esc(tx.id)}" title="${esc(t.dismiss)}" aria-label="${esc(t.dismiss)}"><svg class="icon" style="width:13px" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+          <button class="btn btn-round" data-read="${esc(tx.id)}" title="${esc(t.textRead)}" aria-label="${esc(t.textRead)}">${READ_ICON}</button>
+          <button class="btn btn-round" data-dismiss="${esc(tx.id)}" title="${esc(t.dismiss)}" aria-label="${esc(t.dismiss)}"><svg class="icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+          <button class="btn btn-primary" data-copy="${esc(tx.id)}" data-then="dismiss">${esc(t.copy)}</button>
         </div>
       </div>`;
   }
-  const READ_ICON = '<svg class="icon" style="width:14px" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19 5l-6 6M5 19l6-6"/></svg>';
+  const READ_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19 5l-6 6M5 19l6-6"/></svg>';
 
   function renderTransferIsland() {
     const slot = document.getElementById('transferIslandSlot');
@@ -1312,7 +1478,7 @@
     }
 
     const html = `
-      <div class="transfer-island" data-key="${esc(tx.id)}">
+      <div class="transfer-island" data-key="${esc(tx.id)}" data-glass="card" data-piece="island">
         <div class="island-thumb">${thumbInner}</div>
         <div class="island-body">
           <div class="island-top">
@@ -1324,7 +1490,7 @@
           </div>
           <div class="island-meta tabular">
             <span>${dirWord}</span>
-            <span><bdi dir="ltr">${tx.bytes_total > 0 ? `${formatBytes(tx.bytes_done)} / ${formatBytes(tx.bytes_total)}` : ''}</bdi>${etaText ? ` · ${esc(etaText)}` : ''}</span>
+            <span><bdi dir="ltr">${tx.bytes_total > 0 && !tx.text ? `${formatBytes(tx.bytes_done)} / ${formatBytes(tx.bytes_total)}` : ''}</bdi>${etaText ? ` · ${esc(etaText)}` : ''}</span>
           </div>
         </div>
         ${tx.code && (tx.status === 'asking' ? tx.direction === 'send' : tx.status === 'transferring') ? `<div class="island-code" data-key="code"><small>${esc(t.codeSendLabel)}</small><b class="tabular" dir="ltr">${esc(showCode(tx.code))}</b></div>` : ''}
@@ -1442,8 +1608,9 @@
   let menuOpen = false;
   function renderMenu() {
     const slot = document.getElementById('menuSlot');
+    document.body.classList.toggle('choosing', menuOpen);
     if (!menuOpen) { slot.innerHTML = ''; return; }
-    patch(slot, `<div class="menu" role="menu">${T().modes.map(([mode, label, help]) => `
+    patch(slot, `<div class="menu" role="menu" data-glass="menu" data-piece="menu">${T().modes.map(([mode, label, help]) => `
       <button role="menuitemradio" aria-checked="${snap.me.mode === mode}" data-mode="${mode}">
         <svg class="icon tick" viewBox="0 0 24 24" style="width:15px"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
         <span>${esc(label)}</span><small>${esc(help)}</small>
@@ -1472,18 +1639,21 @@
               <span class="offer-file-size tabular" dir="ltr">${f.size ? formatBytes(f.size) : ''}</span>
             </div>`).join('');
 
+      const asker = snap.peers.find(p => p.name === inc.sender_name);
+      const disc = asker && [...document.querySelectorAll('.avatar-circle[data-piece]')].find(d => d.dataset.piece === asker.id);
+      if (disc) window.BeamGlass?.grow(disc);
       slot.innerHTML = `
         <div class="scrim">
-          <div class="glass-sheet" id="incomingSheetCard">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="incomingSheetCard">
             <div class="offer-from">
               <div class="avatar-circle">${deviceSvg(inc.device_kind)}</div>
               <div>
                 <div class="offer-title">${t.wantsToShare(esc(inc.sender_name), esc(inc.is_text ? t.aText : inc.summary))}</div>
-                <div class="offer-sub">${inc.is_text ? esc(t.textPrompt) : inc.urls.length ? '' : `${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi> · ` : ''}${esc(t.savesTo)}`}</div>
+                <div class="offer-sub">${inc.is_text ? esc(t.textPrompt) : inc.urls.length ? '' : `${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi>. ` : ''}${esc(t.savesTo)}`}</div>
               </div>
             </div>
             ${inc.thumbnail ? `<div class="offer-preview-box"><img src="${inc.thumbnail}" alt="" /></div>` : ''}
-            ${inc.is_text || (inc.thumbnail && inc.files.length === 1) ? '' : `<div class="offer-files-list">${rowsHtml}</div>`}
+            ${inc.is_text || inc.files.length === 1 ? '' : `<div class="offer-files-list">${rowsHtml}</div>`}
             ${inc.code ? `
             <div class="pair-code-box">
               <span>${esc(t.codeReceive)}</span>
@@ -1532,7 +1702,7 @@
       const qrSvg = QR.renderSvg(snap.me.turbo_url, 208);
       slot.innerHTML = `
         <div class="scrim" id="modalScrim">
-          <div class="glass-sheet" id="qrModalCard" data-url="${esc(snap.me.turbo_url)}" data-lang="${curLang()}">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="qrModalCard" data-url="${esc(snap.me.turbo_url)}" data-lang="${curLang()}">
             <div class="sheet-head">
               <div class="offer-title">${esc(t.qrTitle)}</div>
               <button class="btn btn-small" id="btnCloseModal">${esc(t.closeBtn)}</button>
@@ -1566,12 +1736,13 @@
       if (!document.getElementById('textModalCard')) {
         slot.innerHTML = `
         <div class="scrim" id="modalScrim">
-          <div class="glass-sheet" id="textModalCard">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="textModalCard">
             <div class="offer-title">${esc(t.textTitle)}</div>
             <div class="offer-sub">${esc(t.textSub)}</div>
             <textarea class="text-input" id="inpText" dir="auto" maxlength="1000000" placeholder="${esc(t.textPlaceholder)}"></textarea>
             <div class="note" id="textNote" hidden></div>
-            <select class="text-input" id="selTextPeer" aria-label="${esc(t.textTo)}"></select>
+            <select id="selTextPeer" hidden></select>
+            <div class="to-row" id="textToRow"><span id="textToLabel"></span><div class="to-list" id="textToList" role="radiogroup" aria-label="${esc(t.textTo)}"></div></div>
             <div class="note" id="textNoPeers">${esc(t.urlNoPeers)}</div>
             <div class="sheet-actions">
               <button class="btn" id="btnCloseModal">${esc(t.cancel)}</button>
@@ -1608,7 +1779,12 @@
         sel.innerHTML = shown;
         sel.value = here ? textTarget : '';
       }
-      sel.hidden = !peers.length;
+      document.getElementById('textToRow').hidden = !peers.length;
+      document.getElementById('textToLabel').textContent = here ? t.textTo : t.textChoose;
+      const chips = document.getElementById('textToList');
+      patch(chips, peers.map(p => `
+        <button class="to-chip" role="radio" aria-checked="${here && p.id === textTarget}" data-key="${esc(p.id)}" data-to="${esc(p.id)}"><img src="${deviceArtPath(p.device_kind)}" alt="" /><span class="bidi-auto">${esc(p.name)}</span></button>`).join(''));
+      chips.querySelectorAll('[data-to]').forEach(b => { b.onclick = () => { textTarget = b.dataset.to; sel.value = textTarget; renderModals(); }; });
       document.getElementById('textNoPeers').hidden = Boolean(peers.length);
       checkDraft();
       return;
@@ -1631,7 +1807,7 @@
         const card = document.getElementById('readModalCard');
         if (card && slot.dataset.read === html) return;
         slot.dataset.read = html;
-        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" id="readModalCard">${html}</div></div>`;
+        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" data-glass="sheet" data-piece="sheet" id="readModalCard">${html}</div></div>`;
         document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
         document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
         bindTexts(slot);
@@ -1644,10 +1820,10 @@
       if (document.getElementById('addressModalCard')) return;
       slot.innerHTML = `
         <div class="scrim" id="modalScrim">
-          <div class="glass-sheet" id="addressModalCard">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="addressModalCard">
             <div class="offer-title">${esc(t.addressTitle)}</div>
             <div class="offer-sub">${esc(t.addressSub)}</div>
-            <input class="text-input" id="inpAddress" type="text" placeholder="192.168.1.20" dir="ltr" autocomplete="off" spellcheck="false" />
+            <input class="text-input big-input" id="inpAddress" type="text" placeholder="192.168.1.20" dir="ltr" autocomplete="off" spellcheck="false" />
             <div class="field-error" id="addressError" role="alert" hidden></div>
             <div class="note">${t.addressHere(esc(snap.me.lan_ip))}</div>
             <div class="sheet-actions">
@@ -1692,7 +1868,7 @@
       slot.dataset.settings = html;
       if (card) card.innerHTML = html;
       else {
-        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" id="settingsCard">${html}</div></div>`;
+        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" data-glass="sheet" data-piece="sheet" id="settingsCard">${html}</div></div>`;
         document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
       }
       bindSettings();
@@ -1703,7 +1879,7 @@
       if (document.getElementById('renameModalCard')) return;
       slot.innerHTML = `
         <div class="scrim" id="modalScrim">
-          <div class="glass-sheet" id="renameModalCard">
+          <div class="glass-sheet" data-glass="sheet" data-piece="sheet" id="renameModalCard">
             <div class="offer-title">${esc(t.renameTitle)}</div>
             <div class="offer-sub">${esc(t.renameSub)}</div>
             <input class="text-input bidi-auto" id="inpDeviceName" type="text" value="${esc(snap.me.name)}" />
@@ -1794,7 +1970,7 @@
 
     patch(slot, `
       <div class="drawer-scrim" id="drawerScrim">
-        <aside class="history-drawer">
+        <aside class="history-drawer" data-glass="drawer" data-piece="drawer">
           <div class="drawer-head">
             <span class="drawer-title">${esc(t.recentTitle)}</span>
             <div style="display:flex;gap:6px">
@@ -1862,6 +2038,7 @@
   function aim(target) {
     const card = target?.closest?.('.peer-card');
     document.querySelectorAll('.peer-card').forEach(c => c.classList.toggle('drop-target', c === card));
+    if (snap) lightUp();
   }
 
   let dragDepth = 0;
