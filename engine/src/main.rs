@@ -7,6 +7,7 @@ mod chooser;
 mod cli;
 mod embedded_assets;
 mod http_server;
+mod mcp;
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -55,6 +56,7 @@ fn launch_app_window(url: &str) {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
+    let _ = cli::own_path();
     if cli::is_command(&args) {
         // Leaves at once, also while a question in the terminal still waits for an answer.
         std::process::exit(cli::run(&args).await);

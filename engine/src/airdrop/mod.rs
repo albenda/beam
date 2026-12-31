@@ -204,6 +204,8 @@ impl AirDropHandle {
                     code: None,
                     needs_confirm: false,
                     can_retry: false,
+            agent: false,
+            agents_there: false,
                     started_ms: now_ms(),
                     updated_ms: now_ms(),
                     started_at: Instant::now(),
@@ -297,6 +299,7 @@ impl AirDropHandle {
                         paths: paths.iter().map(|p| p.display().to_string()).collect(),
                         urls,
                         text: None,
+                        agent: false,
                         timestamp_ms: now_ms(),
                     });
                 }
@@ -539,6 +542,8 @@ async fn handle_receiver_event(
                     code: None,
                         needs_confirm: false,
                         can_retry: false,
+            agent: false,
+            agents_there: false,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -729,6 +734,7 @@ async fn finish_received(
                 paths: t.saved_paths.clone(),
                 urls: t.urls.clone(),
                 text: None,
+                agent: false,
                 timestamp_ms: now_ms(),
             })
         } else {

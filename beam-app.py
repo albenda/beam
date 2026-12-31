@@ -69,7 +69,7 @@ ICON_NOTIF = str(BEAM_ROOT / "assets/beam-128.png")
 
 # "beam send --to Mac notes.txt" in a terminal is for the engine, and needs no window.
 # A file with one of these names is "./send".
-COMMANDS = ("send", "devices", "last", "add", "remove", "help", "--help", "-h")
+COMMANDS = ("send", "devices", "last", "add", "remove", "mcp", "help", "--help", "-h")
 if len(sys.argv) > 1 and sys.argv[1] in COMMANDS:
     os.execv(str(ENGINE_BIN), [str(ENGINE_BIN), *sys.argv[1:]])
 
@@ -157,7 +157,8 @@ class DesktopNotifier:
             self.notif_to_offer[nid] = ("incoming", offer)
 
     def notify_completed(self, entry: dict, lang: str = "en"):
-        if entry.get("direction") != "receive":
+        # Agents that talk to each other don't call for the person each time.
+        if entry.get("direction") != "receive" or (entry.get("agent") and entry.get("text")):
             return
         he = lang == "he"
         sender = entry.get("peer_name", "AirDrop")

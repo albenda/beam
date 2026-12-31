@@ -22,6 +22,7 @@ use crate::embedded_assets;
 use crate::files::{self, PartFile};
 use crate::identity;
 use crate::lan_engine;
+use crate::mcp;
 use crate::state::{
     AutoAcceptMode, DiscoverMode, HistoryEntry, Parcel, SharedState, StagedFile, TransferView, now_ms,
     classify_device, clean_label, random_hex, spool_dir,
@@ -46,6 +47,9 @@ enum UiAction {
         /// Alone, without files or links.
         #[serde(default)]
         text: Option<String>,
+        /// An AI agent asks. It reaches trusted computers only.
+        #[serde(default)]
+        agent: bool,
     },
     /// Looks for a computer at an address and, if one answers, keeps announcing us there.
     AddAddress {
@@ -201,6 +205,10 @@ const HEAD_TIME: Duration = Duration::from_secs(15);
 /// How long an upload or download may stand still before it counts as broken.
 const STALL_TIME: Duration = Duration::from_secs(45);
 const CHUNK: usize = 256 << 10;
+/// How many seconds a program may wait for a letter before it asks again.
+const LONGEST_WAIT: u64 = 25;
+/// How much an agent is given to read in one go, in bytes.
+const LETTERS_AT_ONCE: usize = 60_000;
 
 fn stalled() -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, "stalled")
@@ -537,6 +545,48 @@ async fn serve_desktop_conn(
                 None => send_response(&mut stream, "404 Not Found", "text/plain", b"Not Found").await,
             }
         }
+        // What arrived for AI agents: at once, or when something comes within "wait" seconds.
+        ("GET", "/api/letters") => {
+            let number = |name: &str| head.query.get(name).and_then(|v| v.parse::<u64>().ok());
+            let (mut after, wait) = (number("after").unwrap_or(0), number("wait").unwrap_or(0).min(LONGEST_WAIT));
+            let run = state.lock().letters_run.clone();
+            // The numbers of an engine that ran before mean nothing here.
+            if head.query.get("run").is_some_and(|r| *r != run) {
+                after = 0;
+            }
+            let mut mail = state.mail.subscribe();
+            let until = tokio::time::Instant::now() + Duration::from_secs(wait);
+            let (letters, more) = loop {
+                let found = state.letters_after(after, LETTERS_AT_ONCE);
+                if !found.0.is_empty() {
+                    break found;
+                }
+                let mut byte = [0];
+                tokio::select! {
+                    news = tokio::time::timeout_at(until, mail.changed()) => if news.is_err() { break found },
+                    // It asks for nothing more, so this means that it left. What comes now is
+                    // for whoever asks next.
+                    _ = stream.read(&mut byte) => return Ok(()),
+                }
+            };
+            let last = letters.last().map_or(after, |l| l.n);
+            let answer = serde_json::json!({ "run": run, "last": last, "more": more, "letters": letters });
+            send_json(&mut stream, "200 OK", &answer).await?;
+            state.letters_seen(&letters);
+            Ok(())
+        }
+        ("GET", "/api/agents") => {
+            let trusted: Vec<String> = state.lock().contacts.values().cloned().collect();
+            let answer = serde_json::json!({ "command": mcp::add_command(), "trusted": trusted });
+            send_json(&mut stream, "200 OK", &answer).await
+        }
+        ("GET", "/api/letter") => {
+            let id = head.query.get("id").cloned().unwrap_or_default();
+            match state.letter(&id) {
+                Some(l) => send_json(&mut stream, "200 OK", &serde_json::json!(l)).await,
+                None => send_error(&mut stream, "404 Not Found", "letter_gone").await,
+            }
+        }
         ("GET", "/api/events") => {
             let sse_head = concat!(
                 "HTTP/1.1 200 OK\r\n",
@@ -682,9 +732,13 @@ async fn private_spool_dir() -> io::Result<PathBuf> {
 
 async fn send_parcel(state: &SharedState, airdrop: &AirDropHandle, parcel: Parcel) -> Result<String, String> {
     let kept = parcel.clone();
-    let Parcel { peer_id, mut paths, urls, text } = parcel;
+    let Parcel { peer_id, mut paths, urls, text, agent } = parcel;
     let peer = state.lock().peers.get(&peer_id).cloned().ok_or("peer_gone")?;
     let sent = if peer.transport == "airdrop" {
+        // AirDrop proves only a name.
+        if agent {
+            return Err("not_trusted".into());
+        }
         let words = match text {
             Some(text) => Some(text_as_file(state, &text).await.map_err(|e| e.to_string())?),
             None => None,
@@ -701,7 +755,7 @@ async fn send_parcel(state: &SharedState, airdrop: &AirDropHandle, parcel: Parce
         }
         sent
     } else {
-        lan_engine::send(state.clone(), peer, paths, urls, text).await
+        lan_engine::send(state.clone(), peer, paths, urls, text, agent).await
     };
     if let Ok(id) = &sent {
         state.keep_parcel(id, kept);
@@ -731,9 +785,10 @@ async fn handle_action(
             paths,
             urls,
             text,
+            agent,
         } => {
             let paths = paths.into_iter().map(PathBuf::from).collect();
-            send_parcel(state, airdrop, Parcel { peer_id, paths, urls, text }).await
+            send_parcel(state, airdrop, Parcel { peer_id, paths, urls, text, agent }).await
         }
         UiAction::AddAddress { address } => lan_engine::add_address(state, &address).await,
         UiAction::RemoveAddress { address } => {
@@ -1096,6 +1151,8 @@ async fn serve_turbo_conn(
                         code: None,
                         needs_confirm: false,
                         can_retry: false,
+                        agent: false,
+                        agents_there: false,
                         started_ms: now_ms(),
                         updated_ms: now_ms(),
                         started_at: Instant::now(),
@@ -1162,6 +1219,7 @@ async fn serve_turbo_conn(
                 paths: vec![saved_str.clone()],
                 urls: Vec::new(),
                 text: None,
+                agent: false,
                 timestamp_ms: now_ms(),
             });
 

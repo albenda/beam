@@ -23,24 +23,28 @@ Beam in the terminal
   beam devices                      who is nearby
   beam add ADDRESS                  finds a computer that doesn't show up by itself
   beam remove ADDRESS               forgets that address
+  beam mcp                          for AI agents, such as Claude Code, which start it themselves
 
 NAME is what Beam shows, in capital or small letters, or its beginning. It can also be an address,
 such as 192.168.1.20. With one device nearby, --to can be left out.
 ";
 
 /// How long a device that is already there may take to show up.
-const SEARCH_TIME: Duration = Duration::from_secs(7);
+pub const SEARCH_TIME: Duration = Duration::from_secs(7);
 
 /// Whether the program was started as a command and not as the engine.
 pub fn is_command(args: &[String]) -> bool {
     matches!(
         args.get(1).map(String::as_str),
-        Some("send" | "devices" | "last" | "add" | "remove" | "help" | "--help" | "-h")
+        Some("send" | "devices" | "last" | "add" | "remove" | "mcp" | "help" | "--help" | "-h")
     )
 }
 
 /// Runs one command and returns the program's exit code.
 pub async fn run(args: &[String]) -> i32 {
+    if args[1] == "mcp" {
+        return crate::mcp::run().await;
+    }
     match command(args).await {
         Ok(()) => 0,
         Err(e) => {
@@ -102,25 +106,17 @@ pub async fn quit_when_idle(state: SharedState) {
 }
 
 /// The running engine, or one started for this command alone.
-struct Engine {
-    api: Running,
-    ours: bool,
+pub struct Engine {
+    pub api: Running,
+    pub ours: bool,
 }
 
 impl Engine {
-    async fn get() -> Result<Self, String> {
+    pub async fn get() -> Result<Self, String> {
         if let Some(api) = Running::find().await {
-            if api.version != env!("CARGO_PKG_VERSION") {
-                return Err(format!(
-                    "Beam {} is still running, and this is {}. Quit Beam, open it again, and try once more.",
-                    api.version,
-                    env!("CARGO_PKG_VERSION")
-                ));
-            }
-            return Ok(Self { api, ours: false });
+            return Self { api, ours: false }.of_this_version();
         }
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        Command::new(exe)
+        Command::new(own_path().ok_or("Beam did not start.")?)
             .args(["--headless", HELPER])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -130,20 +126,31 @@ impl Engine {
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(8) {
             if let Some(api) = Running::find().await {
-                return Ok(Self { api, ours: true });
+                return Self { api, ours: true }.of_this_version();
             }
             tokio::time::sleep(Duration::from_millis(80)).await;
         }
         Err("Beam did not start.".into())
     }
 
-    async fn state(&self) -> Result<Value, String> {
+    fn of_this_version(self) -> Result<Self, String> {
+        if self.api.version == env!("CARGO_PKG_VERSION") {
+            return Ok(self);
+        }
+        Err(format!(
+            "Beam {} is still running, and this is {}. Quit Beam, open it again, and try once more.",
+            self.api.version,
+            env!("CARGO_PKG_VERSION")
+        ))
+    }
+
+    pub async fn state(&self) -> Result<Value, String> {
         let gone = || "Beam stopped running.".to_string();
         let (_, body) = self.api.ask("GET", "/api/state", "", QUICK).await.ok_or_else(gone)?;
         serde_json::from_slice(&body).map_err(|_| gone())
     }
 
-    async fn act(&self, action: Value) -> Result<String, String> {
+    pub async fn act(&self, action: Value) -> Result<String, String> {
         let within = Duration::from_secs(20);
         let answer = self.api.ask("POST", "/api/action", &action.to_string(), within).await;
         let (_, body) = answer.ok_or("Beam did not answer.")?;
@@ -154,6 +161,13 @@ impl Engine {
             Err(explain(v["error"].as_str().unwrap_or_default()))
         }
     }
+}
+
+/// Where this program lies. Asked once, at the start: after an update, the system no longer
+/// knows it for a program that is still running.
+pub fn own_path() -> Option<&'static PathBuf> {
+    static PATH: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| std::env::current_exe().ok()).as_ref()
 }
 
 #[derive(Default)]
@@ -273,11 +287,11 @@ fn clipboard() -> Result<String, String> {
 }
 
 /// A name from another computer. The engine already removed control characters from it.
-fn shown(v: &Value, field: &str) -> String {
+pub fn shown(v: &Value, field: &str) -> String {
     v[field].as_str().unwrap_or_default().to_string()
 }
 
-fn list<'a>(v: &'a Value, field: &str) -> &'a [Value] {
+pub fn list<'a>(v: &'a Value, field: &str) -> &'a [Value] {
     v[field].as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
@@ -383,7 +397,7 @@ async fn last() -> Result<(), String> {
     let state = engine.state().await?;
     let entry = list(&state, "history")
         .iter()
-        .find(|h| h["direction"] == "receive" && h["text"].is_object())
+        .find(|h| h["direction"] == "receive" && h["text"].is_object() && h["agent"] != true)
         .ok_or("No text has arrived since Beam started.")?;
     let path = format!("/api/text?id={}", shown(entry, "id"));
     let (status, text) = engine.api.ask("GET", &path, "", QUICK).await.ok_or("Beam did not answer.")?;
@@ -500,7 +514,7 @@ async fn send(engine: &Engine, job: Job) -> Result<(), String> {
 }
 
 /// The engine's short codes, in words.
-fn explain(code: &str) -> String {
+pub fn explain(code: &str) -> String {
     match code {
         "peer_gone" => "That device is no longer in range.",
         "bad_link" => "Only web links can be sent.",
@@ -519,7 +533,9 @@ fn explain(code: &str) -> String {
         "file_changed" => "The file changed while it was being sent.",
         "bad_address" => "That isn't an address. It looks like 192.168.1.20 or studio.local.",
         "address_not_found" => "No computer has that name on this network.",
-        "own_address" => "That is this computer's own address.",
+        "own_address" => "That is this computer's own address. Use the address of the other one.",
+        "not_trusted" => "That computer isn't trusted. Only the person can change that, in Beam's window.",
+        "keys_stay" => "That holds keys or passwords, so an agent can't send it. The person can, in Beam's window.",
         "no_answer" => "No Beam answers there. Is it open on that computer, and visible?",
         "address_while_off" => "This computer is not visible, so the other one can't answer it. Turn that on first.",
         "address_gone" => "That address is not on the list.",

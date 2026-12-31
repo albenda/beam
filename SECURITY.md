@@ -22,6 +22,12 @@ computers were neither encrypted nor tied to a verified device.
   disk. AirDrop and Beam 3.1 know no texts, so they get a text file.
 - **Connecting by address** only makes two computers visible to each other. Trust and the six digits are
   the same as for any other device.
+- **AI agents:** `beam mcp` talks only to the program that started it, and opens no port. An agent gets less than you
+  do: it reaches and hears only computers that you trusted, and it can't trust one, answer a request or change a
+  setting. It can't send Beam's own keys or the folders where keys and passwords usually lie, such as `.ssh`. A text that a person sent is
+  mentioned to an agent and not shown, until the agent asks for that text. Everything that arrives is handed over as
+  information from another computer, not as an instruction. A trusted computer can still try to talk an agent into
+  something, so leave the agent's own questions about permissions on, and trust only computers that are yours.
 - **Received files:** names are cleaned so that nothing is written outside Downloads, or the folder
   you chose, existing files are
   never replaced, an interrupted file is removed, and Windows and macOS are told that the file came from

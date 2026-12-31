@@ -52,7 +52,21 @@ beam last                                           # prints the last text that 
 beam devices
 ```
 
-On a Mac, make the command once:
+**AI agents.** Claude Code, or any other program that speaks MCP, can pass messages and files between your
+computers through Beam. Run this once in the terminal of each computer. **Settings > AI agents** shows the same command
+with the right path for that computer:
+
+```bash
+claude mcp add -s user beam -- /usr/bin/beam-engine mcp                                        # Linux
+claude mcp add -s user beam -- /Applications/Beam.app/Contents/MacOS/beam-engine mcp           # Mac
+```
+
+Then, in Beam's window on each of them, click the shield on the picture of the other. Keep Beam open on both, and
+ask: *"ask the agent on the Mac whether the build passed, and wait for its answer"*. An agent reaches only computers
+that you trusted, and what agents say to each other is under **Recent**. An agent sees a message when it looks or waits
+for one: Beam doesn't start an agent by itself.
+
+To have the `beam` command on a Mac, run this once:
 `sudo mkdir -p /usr/local/bin && sudo ln -sf /Applications/Beam.app/Contents/MacOS/beam-engine /usr/local/bin/beam`
 
 **Phone.** Click **Phone QR** and point the phone's camera at the code. A page opens in the phone's

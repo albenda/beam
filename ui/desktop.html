@@ -638,7 +638,8 @@
         text_alone: 'A text goes on its own, without files',
         bad_address: 'That is not an address. It looks like 192.168.1.20',
         address_not_found: 'No computer has that name on this network',
-        own_address: 'That is the address of this computer',
+        own_address: 'That is this computer itself. Write the address of the other one, as it appears in Beam there',
+        not_trusted: 'That computer is not trusted',
         no_answer: 'No Beam answers there. Check that it is open and visible on that computer',
         address_while_off: 'This computer is not visible, so the other one cannot answer it. Turn that on first',
         address_gone: 'That address is no longer on the list',
@@ -769,6 +770,10 @@
       },
       macRow: 'Show Beam computers in AirDrop',
       macHelp: 'This Mac\'s own AirDrop will also list Linux and Windows computers with Beam on your network. Finder restarts for a moment.',
+      agentsRow: 'AI agents',
+      agentsHelp: 'Claude Code, or another agent on this computer, can pass messages and files to the computers you trust. Run this once in Terminal:',
+      agentsMove: 'First drag Beam to Applications and open it from there. Then the command for it appears here.',
+      agentTag: 'AI agent',
       fromMacRow: 'From a Mac without Beam',
       fromMacHelp: (n) => `Experimental. Paste this once in Terminal on the Mac, and its AirDrop should list <b>${n}</b> when both are on the same network.`,
       copy: 'Copy',
@@ -822,7 +827,8 @@
         text_alone: 'טקסט נשלח לבדו, בלי קבצים',
         bad_address: 'זאת לא כתובת. כתובת נראית כמו 192.168.1.20',
         address_not_found: 'אין ברשת הזאת מחשב בשם הזה',
-        own_address: 'זאת הכתובת של המחשב הזה',
+        own_address: 'זה המחשב הזה עצמו. צריך את הכתובת של המחשב השני, כמו שהיא מופיעה שם ב־Beam',
+        not_trusted: 'המחשב הזה לא מסומן כמוכר',
         no_answer: 'אף Beam לא עונה שם. כדאי לבדוק שהוא פתוח וגלוי במחשב ההוא',
         address_while_off: 'המחשב הזה לא גלוי, ולכן השני לא יכול לענות לו. קודם מפעילים את זה',
         address_gone: 'הכתובת כבר לא ברשימה',
@@ -953,6 +959,10 @@
       },
       macRow: 'להציג ב־AirDrop מחשבים עם Beam',
       macHelp: 'ה־AirDrop של המק הזה יראה גם מחשבי Linux ו־Windows עם Beam ברשת שלך. ה־Finder ייסגר וייפתח לרגע.',
+      agentsRow: 'סוכני AI',
+      agentsHelp: 'Claude Code, או סוכן אחר במחשב הזה, יכול להעביר הודעות וקבצים למחשבים שסימנת כמוכרים. מריצים את הפקודה הזאת פעם אחת ב־Terminal:',
+      agentsMove: 'קודם גוררים את Beam ל־Applications ופותחים אותה משם. אז תופיע כאן הפקודה לחיבור.',
+      agentTag: 'סוכן AI',
       fromMacRow: 'ממק שאין בו Beam',
       fromMacHelp: (n) => `ניסיוני. מדביקים את זה פעם אחת ב־Terminal של המק, וה־AirDrop שלו אמור להראות את <b>${n}</b> כששניהם באותה רשת.`,
       copy: 'העתקה',
@@ -1491,7 +1501,7 @@
     });
   }
 
-  const waitsToBeCopied = (tx) => Boolean(tx.text) && tx.direction === 'receive' && tx.status === 'completed';
+  const waitsToBeCopied = (tx) => Boolean(tx.text) && !tx.agent && tx.direction === 'receive' && tx.status === 'completed';
   const TEXT_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>';
 
   const lastPart = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
@@ -1639,6 +1649,10 @@
   // Makes a Mac's AirDrop look on the ordinary network too.
   const MAC_COMMAND = 'defaults write com.apple.NetworkBrowser BrowseAllInterfaces -bool true; killall Finder sharingd';
 
+  /** The command that connects Claude Code to this copy of Beam, or '' if there is none yet. */
+  let agentCommand = '';
+  fetch('/api/agents').then(r => r.json()).then(({ command }) => { agentCommand = command || ''; }).catch(() => {});
+
   function settingsHtml() {
     const t = T();
     const me = snap.me;
@@ -1676,6 +1690,10 @@
         ${row(t.addressRow, t.addressHere(esc(me.lan_ip)), `<button class="btn btn-small" id="btnAddress">${esc(t.byAddress)}</button>`)}
         ${places}
       </div>
+      <div class="group">
+        ${agentCommand ? row(t.agentsRow, esc(t.agentsHelp), `<button class="btn btn-small" id="btnCopyAgents">${esc(t.copy)}</button>`)
+          + `<div class="command"><code dir="ltr">${esc(agentCommand)}</code></div>` : me.platform === 'macos' ? row(t.agentsRow, esc(t.agentsMove)) : ''}
+      </div>
       <div class="group">${airdrop}</div>
       <div class="group">
         ${row(t.themeRow, '', pick('theme', t.themes, me.theme))}
@@ -1708,6 +1726,7 @@
       await apiAction({ action: 'choose_folder' }).then(({ message }) => { if (message === 'ok') showToast(T().folderSet); }).catch(() => {});
       button.disabled = false;
     });
+    on('btnCopyAgents', () => navigator.clipboard.writeText(agentCommand).then(() => showToast(T().copied)).catch(() => {}));
     on('btnCopyCommand', () => navigator.clipboard.writeText(MAC_COMMAND).then(() => showToast(T().copied)).catch(() => {}));
     on('btnQuit', () => {
       if (hasNativeWindow()) window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'quit' }));
@@ -2083,6 +2102,7 @@
     const slot = document.getElementById('drawerSlot');
     const t = T();
     const items = (snap && snap.history) || [];
+    const byAgent = (h) => h.agent ? ` · ${esc(t.agentTag)}` : '';
     const listHtml = items.length === 0
       ? `<div style="text-align:center;color:var(--ink-3);font-size:13px;margin-top:40px">${esc(t.noRecent)}</div>`
       : items.map(h => {
@@ -2093,7 +2113,7 @@
               <div class="hist-thumb">${TEXT_ICON}</div>
               <div class="hist-info">
                 <div class="hist-name" dir="auto" style="text-align:${curLang() === 'he' ? 'right' : 'left'}">${esc(h.text.preview.trim())}</div>
-                <div class="hist-meta tabular">${h.direction === 'receive' ? t.histFrom(esc(h.peer_name)) : t.histTo(esc(h.peer_name))}</div>
+                <div class="hist-meta tabular">${h.direction === 'receive' ? t.histFrom(esc(h.peer_name)) : t.histTo(esc(h.peer_name))}${byAgent(h)}</div>
               </div>
               <div class="hist-btns">
                 <button class="btn btn-small" data-copy="${esc(h.id)}">${esc(t.copy)}</button>
@@ -2111,7 +2131,7 @@
               <div class="hist-thumb">${thumbHtml}</div>
               <div class="hist-info">
                 <div class="hist-name bidi-auto">${esc(h.summary)}</div>
-                <div class="hist-meta tabular">${dirHtml}${sizeHtml}</div>
+                <div class="hist-meta tabular">${dirHtml}${sizeHtml}${byAgent(h)}</div>
               </div>
               <div class="hist-btns">
                 ${target ? `<button class="btn btn-small" data-open-path="${esc(target)}">${esc(t.openBtn)}</button>` : ''}
@@ -2226,10 +2246,11 @@
         } else if (msg.type === 'incoming_prompt') {
           playChime('prompt');
           notifyShell(T().notifyIncoming(msg.data.sender_name), msg.data.summary);
-        } else if (msg.type === 'incoming_auto_accepted') {
+        } else if (msg.type === 'incoming_auto_accepted' && !msg.data.agent) {
           playChime('prompt');
           showToast(T().autoToast(msg.data.sender_name));
-        } else if (msg.type === 'transfer_completed') {
+        } else if (msg.type === 'transfer_completed' && !(msg.data.agent && msg.data.text)) {
+          // Agents that talk to each other don't call for the person each time.
           playChime('complete');
           if (msg.data.direction === 'receive') notifyShell(T().notifyDone(msg.data.peer_name), msg.data.summary);
         }

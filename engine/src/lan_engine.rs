@@ -40,7 +40,7 @@ use crate::files::{self, Outgoing, PartFile};
 use crate::identity::{self, commitment, pairing_code};
 use crate::net;
 use crate::state::{
-    AutoAcceptMode, DiscoverMode, FileOfferItem, HistoryEntry, IncomingPromptView, PeerEndpoint,
+    AutoAcceptMode, DiscoverMode, FileOfferItem, config_dir, HistoryEntry, IncomingPromptView, PeerEndpoint,
     PendingIncoming, SharedState, TextView, TransferView, classify_device, own_kind, clean_label, now_ms, random_hex,
     summarize_files,
 };
@@ -118,6 +118,9 @@ enum Msg {
         /// Whether a text can be offered as a text.
         #[serde(default)]
         text: bool,
+        /// Whether AI agents there can read what comes from us: it knows them, and trusts us.
+        #[serde(default)]
+        agents: bool,
     },
     Offer {
         nonce: String,
@@ -128,6 +131,9 @@ enum Msg {
         /// The size of a text, in bytes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<u64>,
+        /// An AI agent sends this, not a person.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        agent: bool,
     },
     Accept,
     Decline {
@@ -636,8 +642,9 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
         return Err(bad("expected hello"));
     };
     let my_nonce = random_hex(16);
-    write_msg(io.get_mut(), &Msg::Welcome { nonce: my_nonce.clone(), text: takes_text() }).await?;
-    let Msg::Offer { nonce, files, urls, text } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
+    let agents = !PHONE && state.lock().contacts.contains_key(&sender_key);
+    write_msg(io.get_mut(), &Msg::Welcome { nonce: my_nonce.clone(), text: takes_text(), agents }).await?;
+    let Msg::Offer { nonce, files, urls, text, agent } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
         return Err(bad("expected offer"));
     };
     if commitment(&nonce) != commit {
@@ -676,10 +683,12 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
                     || s.incoming.values().any(|p| p.view.sender_key == sender_key)));
         let mut answer = None;
         if !refused {
-            let view = new_transfer(
+            let mut view = new_transfer(
                 &tid, &sender_key, &s.kind_of(&sender_key, &name), "receive", &name, &summary, total, &urls,
                 if auto { "transferring" } else { "asking" },
             );
+            // From a stranger it means nothing: only its owner's own word could.
+            view.agent = agent && trusted;
             s.transfers.insert(0, view);
             if !auto {
                 let (tx, rx) = tokio::sync::oneshot::channel();
@@ -717,7 +726,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
     if auto {
         state.broadcast_event(
             "incoming_auto_accepted",
-            serde_json::json!({ "id": tid, "sender_name": name, "summary": summary }),
+            serde_json::json!({ "id": tid, "sender_name": name, "summary": summary, "agent": agent && trusted }),
         );
     } else {
         state.broadcast_event("incoming_prompt", serde_json::json!({
@@ -749,9 +758,15 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
     }
 
     // The sender may still be comparing: keep the digits up until the first bytes arrive.
-    if let Some(t) = state.lock().transfers.iter_mut().find(|t| t.id == tid) {
-        t.status = "transferring".into();
-        t.code = (!trusted).then_some(code);
+    {
+        let mut s = state.lock();
+        // The person may have said yes and trusted the sender in one go.
+        let agent = agent && s.contacts.contains_key(&sender_key);
+        if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
+            t.status = "transferring".into();
+            t.code = (!trusted).then_some(code);
+            t.agent = agent;
+        }
     }
     state.broadcast_state();
     let result = tokio::select! {
@@ -927,6 +942,8 @@ fn new_transfer(
         code: None,
         needs_confirm: false,
         can_retry: false,
+        agent: false,
+        agents_there: false,
         started_ms: now_ms(),
         updated_ms: now_ms(),
         started_at: Instant::now(),
@@ -953,6 +970,8 @@ async fn finish(
     let paths: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
     let mut device_kind = String::new();
     let mut text = None;
+    let mut agent = false;
+    let mut peer_id = None;
     if let Some(t) = state.lock().transfers.iter_mut().find(|t| t.id == tid) {
         device_kind = t.device_kind.clone();
         t.bytes_done = total;
@@ -960,9 +979,11 @@ async fn finish(
         t.saved_paths = paths.clone();
         t.code = None;
         text = t.text.clone();
+        agent = t.agent;
+        peer_id = t.peer_id.clone();
     }
     state.end_transfer(tid, "completed", None);
-    state.record_history(HistoryEntry {
+    let entry = HistoryEntry {
         id: tid.into(),
         direction: direction.into(),
         peer_name: peer_name.into(),
@@ -975,8 +996,27 @@ async fn finish(
         paths,
         urls,
         text,
+        agent,
         timestamp_ms: now_ms(),
-    });
+    };
+    if direction == "receive" && let Some(peer) = peer_id {
+        state.keep_letter(&peer, &entry);
+    }
+    state.record_history(entry);
+}
+
+/// Whether a file lies where programs keep keys and passwords, Beam's own among them.
+fn holds_keys(file: &Path) -> bool {
+    const PLACES: [&str; 8] = [".ssh", ".gnupg", "gnupg", ".aws", ".kube", ".password-store", "Keychains", "keyrings"];
+    let parts = |p: &Path| -> Vec<String> {
+        let names = p.components().filter(|c| matches!(c, std::path::Component::Normal(_)));
+        names.map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect()
+    };
+    // The same folder may have a second path, over a share or through another mount, and that
+    // ends the same way.
+    let ours = parts(&std::fs::canonicalize(config_dir()).unwrap_or_else(|_| config_dir()));
+    let file = parts(file);
+    file.windows(ours.len().max(1)).any(|w| w == ours) || file.iter().any(|part| PLACES.iter().any(|p| part.eq_ignore_ascii_case(p)))
 }
 
 enum Outcome {
@@ -991,7 +1031,13 @@ pub async fn send(
     paths: Vec<PathBuf>,
     urls: Vec<String>,
     text: Option<String>,
+    agent: bool,
 ) -> Result<String, String> {
+    // Whatever an agent was told to do, it reaches only computers that the person trusts, and
+    // never takes along what opens the person's other doors.
+    if agent && !state.lock().contacts.contains_key(&peer.id) {
+        return Err("not_trusted".into());
+    }
     let addr = peer.lan_addr.ok_or("peer_gone")?;
     let expected_id = peer.id.strip_prefix("lan:").ok_or("peer_gone")?.to_string();
     if urls.iter().any(|u| !is_web_link(u)) {
@@ -1004,6 +1050,9 @@ pub async fn send(
             .map_err(|e| e.to_string())?
             .map_err(|e| error_code(&e))?
     };
+    if agent && list.iter().any(|f| holds_keys(&f.path)) {
+        return Err("keys_stay".into());
+    }
     let text = text.filter(|t| !t.trim().is_empty());
     if list.is_empty() && urls.is_empty() && text.is_none() {
         return Err("nothing_to_send".into());
@@ -1024,6 +1073,7 @@ pub async fn send(
         let mut s = state.lock();
         let mut view =
             new_transfer(&tid, &peer.id, &peer.device_kind, "send", &peer.name, &summary, total, &urls, "asking");
+        view.agent = agent;
         if let Some(t) = &text {
             view.text = Some(TextView::new(t));
             s.texts.insert(tid.clone(), t.clone());
@@ -1084,7 +1134,7 @@ async fn send_files(
     let nonce = random_hex(16);
     let my_name = state.lock().device_name.clone();
     write_msg(io.get_mut(), &Msg::Hello { name: my_name, commit: commitment(&nonce) }).await?;
-    let Msg::Welcome { nonce: theirs, text: knows_text } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
+    let Msg::Welcome { nonce: theirs, text: knows_text, agents } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
         return Err(bad("expected welcome"));
     };
     let code = pairing_code(&state.identity.fingerprint(), expected_id, &nonce, &theirs);
@@ -1097,6 +1147,7 @@ async fn send_files(
     // The handshake proves that this is the device on screen, not that it is whose name it
     // shows. Only a person who compares the digits can tell, so nothing is sent before that.
     // The offer itself already carries links, so for them there is nothing left to hold back.
+    let mut agent = false;
     let confirmed = {
         let mut guard = state.lock();
         let s = &mut *guard;
@@ -1110,12 +1161,14 @@ async fn send_files(
             t.code = (!known).then_some(code);
             t.needs_confirm = wait.is_some();
             t.as_file = text.is_some() && !as_text;
+            t.agents_there = agents;
+            agent = t.agent;
         }
         wait
     };
     state.broadcast_state();
 
-    write_msg(io.get_mut(), &Msg::Offer { nonce, files: infos, urls: urls.to_vec(), text: text_size }).await?;
+    write_msg(io.get_mut(), &Msg::Offer { nonce, files: infos, urls: urls.to_vec(), text: text_size, agent }).await?;
     match read_msg(&mut io, PROMPT_TIME + HANDSHAKE_TIME).await? {
         Msg::Accept => {}
         Msg::Decline { why } => match why.as_deref() {
@@ -1219,7 +1272,7 @@ mod tests {
         let old: Msg = serde_json::from_str(r#"{"t":"welcome","nonce":"ab"}"#).unwrap();
         assert!(matches!(old, Msg::Welcome { text: false, .. }));
         // And an offer without a text looks to an older Beam as it always did.
-        let offer = Msg::Offer { nonce: "n".into(), files: vec![], urls: vec![], text: None };
+        let offer = Msg::Offer { nonce: "n".into(), files: vec![], urls: vec![], text: None, agent: false };
         assert_eq!(serde_json::to_string(&offer).unwrap(), r#"{"t":"offer","nonce":"n","files":[],"urls":[]}"#);
         // The same for an answer without a reason, in both directions.
         assert_eq!(serde_json::to_string(&Msg::Decline { why: None }).unwrap(), r#"{"t":"decline"}"#);

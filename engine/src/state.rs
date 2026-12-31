@@ -176,6 +176,10 @@ pub struct TransferView {
     pub needs_confirm: bool,
     /// It did not arrive, and can be sent again as it was.
     pub can_retry: bool,
+    /// An AI agent sent it, not a person.
+    pub agent: bool,
+    /// Sending: agents on the other computer can read what comes from ours.
+    pub agents_there: bool,
     pub started_ms: u64,
     pub updated_ms: u64,
     #[serde(skip)]
@@ -202,8 +206,38 @@ pub struct HistoryEntry {
     /// Kept while Beam runs, and never written to the disk: a text is often a password.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<TextView>,
+    /// An AI agent sent it, not a person.
+    #[serde(default)]
+    pub agent: bool,
     pub timestamp_ms: u64,
 }
+
+/// Something that arrived from a trusted computer, as AI agents on this one may read it. Like
+/// the texts, it is kept while Beam runs and never written to the disk.
+#[derive(Debug, Clone, Serialize)]
+pub struct Letter {
+    /// Counts up, so that an agent can ask for what came after the last one it saw.
+    pub n: u64,
+    pub id: String,
+    #[serde(skip)]
+    pub peer_id: String,
+    pub from: String,
+    /// Whether an agent wrote it. What a person sent is only mentioned in the list: it may be
+    /// a password on its way to somewhere else.
+    pub agent: bool,
+    pub text: Option<String>,
+    /// The length of the text, in letters.
+    pub chars: usize,
+    pub files: Vec<String>,
+    pub links: Vec<String>,
+    pub at_ms: u64,
+    /// An agent on this computer already got it.
+    pub seen: bool,
+}
+
+/// How many letters wait for agents, and how much text in all of them.
+const LETTERS: usize = 100;
+const LETTERS_BYTES: usize = 8 << 20;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct StagedFile {
@@ -307,6 +341,10 @@ pub struct InnerState {
     pub goodbyes: Vec<SocketAddr>,
     /// Whole texts that were sent or received, by transfer.
     pub texts: HashMap<String, String>,
+    pub letters: Vec<Letter>,
+    pub last_letter: u64,
+    /// Different on each start, when the counting begins again.
+    pub letters_run: String,
     /// What each transfer on screen was asked to send, to do it again if it fails.
     pub parcels: HashMap<String, Parcel>,
     pub incoming: HashMap<String, PendingIncoming>,
@@ -337,6 +375,8 @@ pub struct Parcel {
     pub paths: Vec<PathBuf>,
     pub urls: Vec<String>,
     pub text: Option<String>,
+    /// An AI agent asked for it.
+    pub agent: bool,
 }
 
 impl InnerState {
@@ -382,6 +422,8 @@ pub struct SharedState {
     /// Announces this computer now, without waiting for the next round.
     pub announce_now: Arc<Notify>,
     pub quit: Arc<Notify>,
+    /// Changes when something arrives that agents may read.
+    pub mail: Arc<watch::Sender<u64>>,
 }
 
 pub fn now_ms() -> u64 {
@@ -716,6 +758,9 @@ impl SharedState {
                 address_book: HashMap::new(),
                 goodbyes: Vec::new(),
                 texts: HashMap::new(),
+                letters: Vec::new(),
+                last_letter: 0,
+                letters_run: random_hex(4),
                 parcels: HashMap::new(),
                 incoming: HashMap::new(),
                 transfers: Vec::new(),
@@ -728,6 +773,7 @@ impl SharedState {
             scan_trigger: Arc::new(Notify::new()),
             announce_now: Arc::new(Notify::new()),
             quit: Arc::new(Notify::new()),
+            mail: Arc::new(watch::Sender::new(0)),
         };
         state.save_config();
         Ok(state)
@@ -794,6 +840,8 @@ impl SharedState {
             code: Some("402719".into()),
             needs_confirm: true,
             can_retry: false,
+            agent: false,
+            agents_there: false,
             started_ms: now_ms(),
             updated_ms: now_ms(),
             started_at: Instant::now(),
@@ -841,7 +889,7 @@ impl SharedState {
         let mut gone = false;
         s.transfers.retain(|t| {
             // A text waits to be copied, by someone who may still be at the other computer.
-            let to_copy = t.text.is_some() && t.direction == "receive" && t.status == "completed";
+            let to_copy = t.text.is_some() && !t.agent && t.direction == "receive" && t.status == "completed";
             // What failed is worth knowing also for someone who was away from the screen.
             let stays = to_copy || t.status == "failed";
             let keep = t.status == "asking"
@@ -973,12 +1021,78 @@ impl SharedState {
         {
             let mut s = self.lock();
             s.history.clear();
+            s.letters.clear();
             // A text on screen goes with its entry: clearing means that nothing is left of it.
             s.transfers.retain(|t| t.text.is_none() || matches!(t.status.as_str(), "asking" | "transferring"));
             s.drop_unused_texts();
         }
         self.save_history();
         self.broadcast_state();
+    }
+
+    /// Keeps what arrived for the agents on this computer, if it came from a trusted one.
+    pub fn keep_letter(&self, peer_id: &str, entry: &HistoryEntry) {
+        {
+            let mut guard = self.lock();
+            let s = &mut *guard;
+            if !s.contacts.contains_key(peer_id) {
+                return;
+            }
+            let text = s.texts.get(&entry.id).cloned();
+            s.last_letter += 1;
+            s.letters.push(Letter {
+                n: s.last_letter,
+                id: entry.id.clone(),
+                peer_id: peer_id.into(),
+                from: entry.peer_name.clone(),
+                agent: entry.agent,
+                chars: text.as_ref().map_or(0, |t| t.chars().count()),
+                text,
+                files: entry.paths.clone(),
+                links: entry.urls.clone(),
+                at_ms: entry.timestamp_ms,
+                seen: false,
+            });
+            let mut bytes: usize = s.letters.iter().map(Letter::bytes).sum();
+            while s.letters.len() > LETTERS || (bytes > LETTERS_BYTES && s.letters.len() > 1) {
+                bytes -= s.letters.remove(0).bytes();
+            }
+        }
+        self.mail.send_modify(|n| *n += 1);
+    }
+
+    /// Notes that an agent got these letters.
+    pub fn letters_seen(&self, got: &[Letter]) {
+        for l in &mut self.lock().letters {
+            l.seen |= got.iter().any(|g| g.n == l.n);
+        }
+    }
+
+    /// The letters after number `after`, oldest first, up to about `room` bytes of text, and
+    /// whether more are waiting. Only from computers that are still trusted. The words of a
+    /// person are left out.
+    pub fn letters_after(&self, after: u64, room: usize) -> (Vec<Letter>, bool) {
+        let s = self.lock();
+        let mut out: Vec<Letter> = Vec::new();
+        let mut used = 0;
+        for l in s.letters.iter().filter(|l| l.n > after && s.contacts.contains_key(&l.peer_id)) {
+            let mut copy = l.clone();
+            if !copy.agent {
+                copy.text = None;
+            }
+            used += copy.bytes();
+            if !out.is_empty() && used > room {
+                return (out, true);
+            }
+            out.push(copy);
+        }
+        (out, false)
+    }
+
+    /// One whole letter, also of a person.
+    pub fn letter(&self, id: &str) -> Option<Letter> {
+        let s = self.lock();
+        s.letters.iter().find(|l| l.id == id && s.contacts.contains_key(&l.peer_id)).cloned()
     }
 
     /// Answers a request on screen. Returns false if it is no longer there.
@@ -1186,18 +1300,24 @@ impl SharedState {
         {
             let mut s = self.lock();
             s.history.insert(0, entry.clone());
-            // Counted apart, so that many texts can't push the files off the list.
-            let (mut texts, mut files) = (0, 0);
+            // Counted apart, so that many texts can't push the files off the list, nor two
+            // agents that talk to each other what people sent.
+            let (mut texts, mut files, mut agents) = (0, 0, 0);
             s.history.retain(|h| {
-                let kept = if h.text.is_some() { &mut texts } else { &mut files };
+                let kept = match (h.agent, h.text.is_some()) {
+                    (_, false) => &mut files,
+                    (false, true) => &mut texts,
+                    (true, true) => &mut agents,
+                };
                 *kept += 1;
                 *kept <= 30
             });
             // Texts wait on screen to be copied, but nobody can fill the memory with them.
             let mut waiting = 0;
             s.transfers.retain(|t| {
-                waiting += usize::from(t.text.is_some() && t.status == "completed");
-                t.text.is_none() || t.status != "completed" || waiting <= TEXTS_ON_SCREEN
+                let text = t.text.is_some() && !t.agent;
+                waiting += usize::from(text && t.status == "completed");
+                !text || t.status != "completed" || waiting <= TEXTS_ON_SCREEN
             });
             s.drop_unused_texts();
         }
@@ -1252,6 +1372,14 @@ impl SharedState {
 /// How long a received text stays on screen when nobody copies it.
 const NEWS_STAYS_MS: u64 = 10 * 60 * 1000;
 const TEXTS_ON_SCREEN: usize = 5;
+
+impl Letter {
+    /// What it takes in the memory, and in the answer to an agent.
+    fn bytes(&self) -> usize {
+        let lines = self.files.iter().chain(&self.links).map(|l| l.len() + 8);
+        self.text.as_ref().map_or(0, String::len) + lines.sum::<usize>() + 200
+    }
+}
 
 /// A QR link that no phone used for this long stops working.
 const TURBO_IDLE_SECS: u64 = 30 * 60;
