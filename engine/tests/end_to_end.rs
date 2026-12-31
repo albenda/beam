@@ -712,7 +712,10 @@ fn computers_that_cannot_see_each_other_meet_by_address() {
     a.sees("Bravo");
     let (dir, port) = (tempfile::tempdir().unwrap(), a.discovery);
     std::fs::create_dir_all(dir.path().join("config")).unwrap();
-    std::fs::copy(a.dir.path().join("config/config.json"), dir.path().join("config/config.json")).unwrap();
+    // With its key, or it would be a new computer in the place of the old one.
+    for f in ["config.json", "identity-key.der", "identity-cert.der"] {
+        std::fs::copy(a.dir.path().join("config").join(f), dir.path().join("config").join(f)).unwrap();
+    }
     drop(a);
     let a = Beam::start_in(dir, port);
     a.sees("Bravo");
