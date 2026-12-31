@@ -37,6 +37,24 @@ files, or drag files or whole folders onto it. The first time, both screens show
 If they match, nobody is in between: click **Yes, send**, and the files go. On the receiving computer you can also
 choose to trust the sender from now on.
 
+**Text.** Click **Text**, or paste into the window, and write or paste anything: a password, an address, a piece of
+code. It appears on the other computer with a **Copy** button. A link gets an **Open** button. A text is never saved
+as a file, and stays under **Recent** only while Beam is running. A computer with Beam 3.1 gets it as a text file.
+
+**From the terminal** (Linux and Mac). It uses the same devices and the same trust as the window:
+
+```bash
+beam send --to "MacBook Pro" report.pdf photos/     # files and folders
+beam send --to linux --text "ssh alon@192.168.1.44" # a text
+git diff | beam send --to linux -                   # what another command prints
+beam send --to linux --clipboard                    # what you copied
+beam last                                           # prints the last text that arrived
+beam devices
+```
+
+On a Mac, make the command once:
+`sudo mkdir -p /usr/local/bin && sudo ln -sf /Applications/Beam.app/Contents/MacOS/beam-engine /usr/local/bin/beam`
+
 **Phone.** Click **Phone QR** and point the phone's camera at the code. A page opens in the phone's
 browser where you can send photos and files to the computer, and download what you put there for it.
 
@@ -98,13 +116,15 @@ once in Terminal on that Mac. We have not confirmed it with a real Mac yet, so p
 ## If something does not work
 
 - **The computers don't see each other.** They must be on the same network. Guest networks and some
-  offices block devices from each other. Turn off a VPN and try again.
+  offices block devices from each other. Turn off a VPN and try again. If the network only hides them, open
+  **Settings > Connect by address** on one of the two, and type the address that the other one shows there.
 - **Windows.** The network should be set to *Private*, and Beam allowed in the firewall.
 - **Mac.** Check **System Settings > Privacy & Security > Local Network**.
 - **Linux with a firewall.** Beam uses TCP 28005 (phones) and TCP and UDP 47820 (computers):
   `sudo ufw allow 28005/tcp && sudo ufw allow 47820`. For Apple's AirDrop, also TCP 8771.
 
-Files are saved in Downloads and never replace a file that is already there. Closing the window leaves
+Files are saved in Downloads, or in another folder that you choose in **Settings**, and never replace a file that is
+already there. What did not arrive can be sent again with **Try again**. Closing the window leaves
 Beam running so that it can receive; **Quit Beam** stops it.
 
 ## Build it yourself

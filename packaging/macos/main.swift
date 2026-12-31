@@ -96,6 +96,7 @@ final class Engine {
 /// file is read straight from the disk.
 final class BeamWebView: WKWebView {
     var onFiles: (([URL], NSPoint?) -> Void)?
+    var onText: ((String) -> Void)?
 
     private func files(on board: NSPasteboard) -> [URL] {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
@@ -125,7 +126,7 @@ final class BeamWebView: WKWebView {
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {}
 
-    func pasteFiles() {
+    func pasteClipboard() {
         let board = NSPasteboard.general
         let copied = files(on: board)
         if !copied.isEmpty {
@@ -135,7 +136,11 @@ final class BeamWebView: WKWebView {
         // A copied picture, such as a screenshot, becomes a file.
         guard let image = NSImage(pasteboard: board),
               let tiff = image.tiffRepresentation,
-              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+            // Words open in the text sheet, where the person sees them before they go anywhere.
+            if let words = board.string(forType: .string) { onText?(words) }
+            return
+        }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("beam-\(UUID().uuidString)")
         let file = folder.appendingPathComponent("Screenshot-\(Int(Date().timeIntervalSince1970)).png")
         do {
@@ -204,6 +209,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         web.navigationDelegate = self
         web.registerForDraggedTypes([.fileURL])
         web.onFiles = { [weak self] files, point in self?.send(files, at: point) }
+        web.onText = { [weak self] words in
+            guard let self, self.pageReady else { return }
+            self.web.callAsyncJavaScript(
+                "window.beamReceiveNativeText(words)",
+                arguments: ["words": words],
+                in: nil,
+                in: .page
+            )
+        }
 
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 960, height: 650),
@@ -282,6 +296,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
+    private func pickFolder(inHebrew: Bool, from now: String) {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: now)
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.message = inHebrew ? "התיקייה לקבצים שמגיעים" : "Folder for received files"
+        panel.prompt = inHebrew ? "בחירה" : "Choose"
+        panel.beginSheetModal(for: window) { [weak self] answer in
+            guard answer == .OK, let folder = panel.url else { return }
+            self?.web.callAsyncJavaScript(
+                "window.beamReceiveNativeFolder(path)",
+                arguments: ["path": folder.path],
+                in: nil,
+                in: .page
+            )
+        }
+    }
+
     // MARK: Page
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -316,8 +349,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         switch request["cmd"] {
         case "pick_files":
             pickFiles(mode: request["mode"] ?? "send", inHebrew: request["lang"] == "he")
+        case "pick_folder":
+            pickFolder(inHebrew: request["lang"] == "he", from: request["from"] ?? NSHomeDirectory())
         case "paste_clipboard":
-            web.pasteFiles()
+            web.pasteClipboard()
         case "notify":
             notify(title: request["title"] ?? "Beam", body: request["body"] ?? "")
         case "quit":

@@ -1,6 +1,10 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod airdrop;
+#[cfg(target_os = "macos")]
+mod awake;
+mod chooser;
+mod cli;
 mod embedded_assets;
 mod http_server;
 
@@ -50,6 +54,11 @@ fn launch_app_window(url: &str) {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    if cli::is_command(&args) {
+        // Leaves at once, also while a question in the terminal still waits for an answer.
+        std::process::exit(cli::run(&args).await);
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -58,7 +67,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_target(false)
         .init();
 
-    let args: Vec<String> = std::env::args().collect();
     let demo_lang = args
         .iter()
         .position(|a| a == "--demo")
@@ -90,6 +98,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
 
+    // One at a time: two that start together would both find nobody running.
+    let starting = if demo_lang.is_none() { http_server::start_lock().await } else { None };
     // Clicking the icon again must bring the window back, not start a second engine.
     if demo_lang.is_none()
         && let Some(url) = http_server::running_window_url().await
@@ -130,6 +140,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if demo_lang.is_none() {
         http_server::write_session(ui_port, &key)?;
     }
+    drop(starting);
 
     // The full address holds the secret, so it stays out of logs, except in the demo.
     let shown = if demo_lang.is_some() { ui_url.clone() } else { format!("http://127.0.0.1:{ui_port}") };
@@ -137,6 +148,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if open_window {
         launch_app_window(&ui_url);
+    }
+    #[cfg(target_os = "macos")]
+    tokio::spawn(awake::follow(state.clone()));
+    if args.iter().any(|a| a == cli::HELPER) {
+        tokio::spawn(cli::quit_when_idle(state.clone()));
     }
 
     #[cfg(unix)]

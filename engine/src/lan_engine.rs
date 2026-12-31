@@ -7,13 +7,16 @@
 //! ```text
 //! sender                              receiver
 //! hello  {name, commit}        ->
-//!                              <-     welcome {nonce}
-//! offer  {nonce, files, urls}  ->            (both screens can now show the same 6 digits)
-//!                              <-     accept | decline
+//!                              <-     welcome {nonce, text}
+//! offer  {nonce, files | urls | text}  ->    (both screens can now show the same 6 digits)
+//!                              <-     accept | decline {why}
 //!         (the person who sends says that the digits match, unless they did so before)
-//! file bytes, back to back     ->
+//! bytes, back to back          ->
 //!                              <-     done
 //! ```
+//!
+//! The offer holds only the size of a text, because the text itself may be a password. Beam
+//! 3.1 and earlier leave `text` out of their welcome, and get a text as a text file.
 
 use std::collections::HashMap;
 use std::io;
@@ -38,7 +41,7 @@ use crate::identity::{self, commitment, pairing_code};
 use crate::net;
 use crate::state::{
     AutoAcceptMode, DiscoverMode, FileOfferItem, HistoryEntry, IncomingPromptView, PeerEndpoint,
-    PendingIncoming, SharedState, TransferView, classify_device, own_kind, clean_label, now_ms, random_hex,
+    PendingIncoming, SharedState, TextView, TransferView, classify_device, own_kind, clean_label, now_ms, random_hex,
     summarize_files,
 };
 use crate::thumb;
@@ -57,6 +60,11 @@ const STALL_TIME: Duration = Duration::from_secs(30);
 const MAX_MESSAGE: u64 = 8 << 20;
 const MAX_FILES: usize = 20_000;
 const MAX_URLS: usize = 20;
+/// A longer text goes as a text file.
+const MAX_TEXT: usize = 1 << 20;
+const MAX_ADDRESSES: usize = 16;
+/// How long a computer may take to answer when it is added by address.
+const ANSWER_TIME: Duration = Duration::from_secs(6);
 const MAX_PROMPTS: usize = 8;
 const MAX_PEERS: usize = 100;
 const CHUNK: usize = 256 << 10;
@@ -107,6 +115,9 @@ enum Msg {
     },
     Welcome {
         nonce: String,
+        /// Whether a text can be offered as a text.
+        #[serde(default)]
+        text: bool,
     },
     Offer {
         nonce: String,
@@ -114,9 +125,17 @@ enum Msg {
         files: Vec<FileInfo>,
         #[serde(default)]
         urls: Vec<String>,
+        /// The size of a text, in bytes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<u64>,
     },
     Accept,
-    Decline,
+    Decline {
+        /// Why, when it wasn't the person who said no: `no_room` or `nobody_there`. Older
+        /// versions neither send it nor mind it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<String>,
+    },
     Done,
 }
 
@@ -125,6 +144,16 @@ pub(crate) fn discovery_port() -> u16 {
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(DISCOVERY_PORT)
+}
+
+/// Whether this device can show a text. The iPhone app has no place for one yet.
+fn takes_text() -> bool {
+    // Lets the tests play a Beam from before texts.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("BEAM_NO_TEXT").is_some() {
+        return false;
+    }
+    !PHONE
 }
 
 pub fn start(state: SharedState, mut shutdown: tokio::sync::watch::Receiver<bool>) {
@@ -155,6 +184,7 @@ pub fn start(state: SharedState, mut shutdown: tokio::sync::watch::Receiver<bool
         state.lock().lan_port = local_addr.port();
         state.broadcast_state();
         tokio::spawn(run_discovery(state.clone(), local_addr.port(), shutdown.clone()));
+        tokio::spawn(follow_addresses(state.clone(), shutdown.clone()));
 
         loop {
             tokio::select! {
@@ -206,6 +236,10 @@ async fn run_discovery(
                 bonjour.stop();
                 return;
             }
+            _ = state.announce_now.notified() => {
+                let off = state.lock().mode == DiscoverMode::Off;
+                announce(&state, &sock, udp_port, if off { 0 } else { tcp_port }).await;
+            }
             _ = tick.tick() => {
                 let off = state.lock().mode == DiscoverMode::Off;
                 announce(&state, &sock, udp_port, if off { 0 } else { tcp_port }).await;
@@ -227,8 +261,8 @@ async fn run_discovery(
 }
 
 async fn announce(state: &SharedState, sock: &UdpSocket, udp_port: u16, tcp_port: u16) {
-    let (beacon, direct) = {
-        let s = state.lock();
+    let (mut beacon, direct, added, goodbyes) = {
+        let mut s = state.lock();
         let mut direct: Vec<SocketAddr> = s.peers.values().filter_map(|p| p.direct_addr).collect();
         direct.extend(s.found.values().flatten());
         direct.sort();
@@ -241,7 +275,8 @@ async fn announce(state: &SharedState, sock: &UdpSocket, udp_port: u16, tcp_port
             port: tcp_port,
             direct: PHONE,
         };
-        (beacon, direct)
+        let added: Vec<SocketAddr> = s.address_book.values().flatten().copied().collect();
+        (beacon, direct, added, std::mem::take(&mut s.goodbyes))
     };
     if let Ok(bytes) = serde_json::to_vec(&beacon) {
         if !PHONE {
@@ -253,6 +288,139 @@ async fn announce(state: &SharedState, sock: &UdpSocket, udp_port: u16, tcp_port
             let _ = sock.send_to(&bytes, to).await;
         }
     }
+    // An address was added because announcements don't get through on their own, so the
+    // computer there is asked to answer straight to us, as it would answer an iPhone.
+    beacon.direct = true;
+    if let Ok(bytes) = serde_json::to_vec(&beacon) {
+        for to in added {
+            let _ = sock.send_to(&bytes, to).await;
+        }
+    }
+    beacon.port = 0;
+    if let Ok(bytes) = serde_json::to_vec(&beacon) {
+        for to in goodbyes {
+            let _ = sock.send_to(&bytes, to).await;
+        }
+    }
+}
+
+/// "192.168.1.20", "studio.local" or "192.168.1.20:47820", as a person may type or paste it.
+fn parse_address(raw: &str) -> Option<(String, u16)> {
+    let clean = raw.trim().trim_end_matches('/');
+    let (host, port) = match clean.rsplit_once(':') {
+        Some((h, p)) => (h, p.parse().ok().filter(|p| *p != 0)?),
+        None => (clean, discovery_port()),
+    };
+    let ok = !host.is_empty()
+        && host.len() <= 253
+        && host.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    ok.then(|| (host.to_ascii_lowercase(), port))
+}
+
+/// One way to write each address, without the usual port.
+fn plain_address(raw: &str) -> Option<String> {
+    let (host, port) = parse_address(raw)?;
+    Some(if port == discovery_port() { host } else { format!("{host}:{port}") })
+}
+
+async fn look_up(address: &str) -> Vec<SocketAddr> {
+    let Some((host, port)) = parse_address(address) else { return Vec::new() };
+    match timeout(Duration::from_secs(4), tokio::net::lookup_host((host, port))).await {
+        // Beam listens on IPv4 only.
+        Ok(Ok(found)) => found.filter(SocketAddr::is_ipv4).take(4).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Keeps up with names whose address changes, such as "studio.local".
+async fn follow_addresses(state: SharedState, mut shutdown: tokio::sync::watch::Receiver<bool>) {
+    let mut tick = tokio::time::interval(Duration::from_secs(30));
+    loop {
+        tokio::select! {
+            _ = shutdown.changed() => return,
+            _ = tick.tick() => {}
+        }
+        let addresses = state.lock().addresses.clone();
+        for a in addresses {
+            let found = look_up(&a).await;
+            let mut s = state.lock();
+            // It may have been removed meanwhile. A name that isn't found keeps its last address.
+            if !found.is_empty() && s.addresses.contains(&a) {
+                s.address_book.insert(a, found);
+            }
+        }
+    }
+}
+
+/// Looks for a computer with Beam at an address, for a network where the two don't see each
+/// other by themselves. Returns its id, and remembers the address only if it answered.
+/// What answers is only shown: trust and the six digits are the same as for any other.
+pub async fn add_address(state: &SharedState, raw: &str) -> Result<String, String> {
+    let address = plain_address(raw).ok_or("bad_address")?;
+    let usual_port = !address.contains(':');
+    {
+        let s = state.lock();
+        // The other side can only answer a computer that shows itself.
+        if s.mode == DiscoverMode::Off {
+            return Err("address_while_off".into());
+        }
+        if !s.addresses.contains(&address) && s.addresses.len() >= MAX_ADDRESSES {
+            return Err("too_many_addresses".into());
+        }
+    }
+    let places = look_up(&address).await;
+    if places.is_empty() {
+        return Err("address_not_found".into());
+    }
+    if usual_port && places.iter().all(|p| net::is_own(p.ip())) {
+        return Err("own_address".into());
+    }
+    state.lock().address_book.insert(address.clone(), places.clone());
+    let started = Instant::now();
+    let mut asked = 0;
+    let id = loop {
+        if let Some(p) = state.lock().answers_at(&places) {
+            break Some(p.id.clone());
+        }
+        if started.elapsed() >= ANSWER_TIME {
+            break None;
+        }
+        if started.elapsed().as_secs() >= asked {
+            asked += 1;
+            state.announce_now.notify_one();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    {
+        let mut s = state.lock();
+        if id.is_some() {
+            if !s.addresses.contains(&address) {
+                s.addresses.push(address);
+            }
+        } else if !s.addresses.contains(&address) {
+            s.address_book.remove(&address);
+        }
+    }
+    state.save_config();
+    state.broadcast_state();
+    id.ok_or_else(|| "no_answer".into())
+}
+
+/// Forgets an address. If the two also hear each other on their own, they stay on screen.
+/// Returns false if it wasn't there.
+pub fn remove_address(state: &SharedState, raw: &str) -> bool {
+    let Some(address) = plain_address(raw) else { return false };
+    {
+        let mut s = state.lock();
+        let Some(i) = s.addresses.iter().position(|a| *a == address) else { return false };
+        s.addresses.remove(i);
+        let places = s.address_book.remove(&address).unwrap_or_default();
+        s.goodbyes.extend(places);
+    }
+    state.announce_now.notify_one();
+    state.save_config();
+    state.broadcast_state();
+    true
 }
 
 /// Records what a broadcast claims. Returns whether the screen should change.
@@ -280,6 +448,7 @@ fn note_beacon(state: &SharedState, b: Beacon, from: SocketAddr) -> bool {
         key.clone(),
         PeerEndpoint {
             trusted,
+            compared: false,
             device_kind: match b.kind.as_str() {
                 "mac" | "macbook" | "iphone" | "ipad" => b.kind.clone(),
                 _ => classify_device(&name, "").into(),
@@ -295,6 +464,7 @@ fn note_beacon(state: &SharedState, b: Beacon, from: SocketAddr) -> bool {
             airdrop_flags: 0,
             lan_addr: Some(SocketAddr::new(from.ip(), b.port)),
             direct_addr: b.direct.then_some(from),
+            heard_from: Some(from),
         },
     );
     old.is_none_or(|o| o.name != name)
@@ -397,6 +567,8 @@ fn error_code(e: &io::Error) -> String {
         | io::ErrorKind::ConnectionReset
         | io::ErrorKind::ConnectionAborted
         | io::ErrorKind::BrokenPipe => "interrupted",
+        // Its details may quote the other computer, so they stay out of windows and terminals.
+        io::ErrorKind::InvalidData => "bad_answer",
         _ => return e.to_string(),
     }
     .into()
@@ -425,6 +597,22 @@ fn summary_of(infos: &[FileInfo], urls: &[String], lang: &str) -> String {
     summarize_files(&offer_items(infos), urls, lang)
 }
 
+pub fn text_file_name(lang: &str) -> &'static str {
+    if lang == "he" { "טקסט.txt" } else { "Text.txt" }
+}
+
+fn text_summary(lang: &str) -> &'static str {
+    if lang == "he" { "טקסט" } else { "Text" }
+}
+
+/// A received text, ready to be shown, copied and printed. Control characters go: in a
+/// terminal they are commands, and nobody types them.
+fn clean_text(bytes: Vec<u8>) -> io::Result<String> {
+    let text = String::from_utf8(bytes).map_err(|_| bad("not a text"))?;
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    Ok(text.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect())
+}
+
 fn is_web_link(u: &str) -> bool {
     u.len() < 4096
         && !u.chars().any(|c| c.is_control() || c.is_whitespace())
@@ -448,26 +636,31 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
         return Err(bad("expected hello"));
     };
     let my_nonce = random_hex(16);
-    write_msg(io.get_mut(), &Msg::Welcome { nonce: my_nonce.clone() }).await?;
-    let Msg::Offer { nonce, files, urls } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
+    write_msg(io.get_mut(), &Msg::Welcome { nonce: my_nonce.clone(), text: takes_text() }).await?;
+    let Msg::Offer { nonce, files, urls, text } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
         return Err(bad("expected offer"));
     };
     if commitment(&nonce) != commit {
         return Err(bad("the pairing numbers don't match"));
     }
-    let total = files.iter().try_fold(0u64, |sum, f| sum.checked_add(f.size));
+    let total = files.iter().try_fold(text.unwrap_or(0), |sum, f| sum.checked_add(f.size));
+    let kinds = [!files.is_empty(), !urls.is_empty(), text.is_some()];
     let Some(total) = total.filter(|_| {
         files.len() <= MAX_FILES
             && urls.len() <= MAX_URLS
-            && (files.is_empty() != urls.is_empty())
+            && kinds.iter().filter(|k| **k).count() == 1
             && urls.iter().all(|u| is_web_link(u))
+            && text.is_none_or(|size| takes_text() && (1..=MAX_TEXT as u64).contains(&size))
     }) else {
         return Err(bad("bad offer"));
     };
 
     let name = clean_label(&name).unwrap_or_else(|| MODEL.into());
     let code = pairing_code(&sender_id, &state.identity.fingerprint(), &nonce, &my_nonce);
-    let summary = summary_of(&files, &urls, &state.lock().language);
+    let summary = match text {
+        Some(_) => text_summary(&state.lock().language).into(),
+        None => summary_of(&files, &urls, &state.lock().language),
+    };
     let tid = format!("lan-rx-{}", random_hex(5));
 
     // Check and reserve a place among the open questions in one step.
@@ -501,6 +694,7 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
                     summary: summary.clone(),
                     files: offer_items(&files[..files.len().min(200)]),
                     urls: urls.clone(),
+                    is_text: text.is_some(),
                     total_bytes: total,
                     created_ms: now_ms(),
                     timeout_secs: PROMPT_TIME.as_secs(),
@@ -512,10 +706,10 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
                 answer = Some(rx);
             }
         }
-        (auto, trusted, refused, answer, s.download_dir.clone())
+        (auto, trusted, refused, answer, s.save_dir())
     };
     if refused {
-        write_msg(io.get_mut(), &Msg::Decline).await?;
+        write_msg(io.get_mut(), &Msg::Decline { why: None }).await?;
         return io.get_mut().shutdown().await;
     }
 
@@ -532,19 +726,26 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
     }
     if let Some(answer) = answer {
         let accepted = tokio::select! {
-            a = answer => a.unwrap_or(false),
-            _ = tokio::time::sleep(PROMPT_TIME) => false,
+            a = answer => Some(a.unwrap_or(false)),
+            _ = tokio::time::sleep(PROMPT_TIME) => None,
             // The sender says nothing while we decide, so anything here means it gave up.
             _ = io.fill_buf() => {
                 state.end_transfer(&tid, "failed", Some("withdrawn".into()));
                 return Ok(());
             }
         };
-        if !accepted {
+        if accepted != Some(true) {
             state.end_transfer(&tid, "declined", None);
-            write_msg(io.get_mut(), &Msg::Decline).await?;
+            let why = accepted.is_none().then(|| "nobody_there".to_string());
+            write_msg(io.get_mut(), &Msg::Decline { why }).await?;
             return io.get_mut().shutdown().await;
         }
+    }
+    // Better to hear it now than after an hour of copying.
+    if text.is_none() && files::free_space(&dir).is_some_and(|free| free < total) {
+        state.end_transfer(&tid, "failed", Some("disk_full".into()));
+        write_msg(io.get_mut(), &Msg::Decline { why: Some("no_room".into()) }).await?;
+        return io.get_mut().shutdown().await;
     }
 
     // The sender may still be comparing: keep the digits up until the first bytes arrive.
@@ -554,7 +755,12 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
     }
     state.broadcast_state();
     let result = tokio::select! {
-        r = receive_files(&state, &mut io, &tid, &dir, &files, total) => r,
+        r = async {
+            match text {
+                Some(size) => receive_text(&state, &mut io, &tid, size as usize).await.map(|()| Vec::new()),
+                None => receive_files(&state, &mut io, &tid, &dir, &files, total).await,
+            }
+        } => r,
         _ = cancel.notified() => {
             state.end_transfer(&tid, "cancelled", None);
             return Ok(());
@@ -570,6 +776,35 @@ async fn receive(state: SharedState, acceptor: TlsAcceptor, tcp: TcpStream) -> i
             Err(e)
         }
     }
+}
+
+/// Reads a text into memory. It never touches the disk.
+async fn receive_text<S>(state: &SharedState, io: &mut BufReader<S>, tid: &str, size: usize) -> io::Result<()>
+where
+    S: tokio::io::AsyncRead + AsyncWrite + Unpin,
+{
+    write_msg(io.get_mut(), &Msg::Accept).await?;
+    let mut bytes = vec![0u8; size];
+    let mut got = 0;
+    while got < size {
+        let n = timeout(STALL_TIME, io.read(&mut bytes[got..])).await.map_err(|_| stalled())??;
+        if n == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        got += n;
+    }
+    let text = clean_text(bytes)?;
+    {
+        let mut s = state.lock();
+        if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
+            t.text = Some(TextView::new(&text));
+        }
+        s.texts.insert(tid.into(), text);
+    }
+    if write_msg(io.get_mut(), &Msg::Done).await.is_ok() {
+        let _ = io.get_mut().shutdown().await;
+    }
+    Ok(())
 }
 
 /// Undoes a half-received offer: a folder that didn't arrive whole is removed again.
@@ -686,9 +921,12 @@ fn new_transfer(
         thumbnail: None,
         saved_paths: Vec::new(),
         urls: urls.to_vec(),
+        text: None,
+        as_file: false,
         error: None,
         code: None,
         needs_confirm: false,
+        can_retry: false,
         started_ms: now_ms(),
         updated_ms: now_ms(),
         started_at: Instant::now(),
@@ -714,12 +952,14 @@ async fn finish(
     };
     let paths: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
     let mut device_kind = String::new();
+    let mut text = None;
     if let Some(t) = state.lock().transfers.iter_mut().find(|t| t.id == tid) {
         device_kind = t.device_kind.clone();
         t.bytes_done = total;
         t.thumbnail = thumbnail.clone();
         t.saved_paths = paths.clone();
         t.code = None;
+        text = t.text.clone();
     }
     state.end_transfer(tid, "completed", None);
     state.record_history(HistoryEntry {
@@ -734,6 +974,7 @@ async fn finish(
         thumbnail,
         paths,
         urls,
+        text,
         timestamp_ms: now_ms(),
     });
 }
@@ -743,12 +984,14 @@ enum Outcome {
     Declined,
 }
 
+/// Offers files, links or a text to a device. Returns the id of the transfer.
 pub async fn send(
     state: SharedState,
     peer: PeerEndpoint,
     paths: Vec<PathBuf>,
     urls: Vec<String>,
-) -> Result<(), String> {
+    text: Option<String>,
+) -> Result<String, String> {
     let addr = peer.lan_addr.ok_or("peer_gone")?;
     let expected_id = peer.id.strip_prefix("lan:").ok_or("peer_gone")?.to_string();
     if urls.iter().any(|u| !is_web_link(u)) {
@@ -761,25 +1004,39 @@ pub async fn send(
             .map_err(|e| e.to_string())?
             .map_err(|e| error_code(&e))?
     };
-    if list.is_empty() && urls.is_empty() {
+    let text = text.filter(|t| !t.trim().is_empty());
+    if list.is_empty() && urls.is_empty() && text.is_none() {
         return Err("nothing_to_send".into());
+    }
+    if text.is_some() && !(list.is_empty() && urls.is_empty()) {
+        return Err("text_alone".into());
     }
     let infos: Vec<FileInfo> =
         list.iter().map(|f| FileInfo { name: f.name.clone(), size: f.size }).collect();
-    let total: u64 = infos.iter().map(|i| i.size).sum();
-    let summary = summary_of(&infos, &urls, &state.lock().language);
+    let total = infos.iter().map(|i| i.size).sum::<u64>() + text.as_ref().map_or(0, |t| t.len() as u64);
+    let summary = match text {
+        Some(_) => text_summary(&state.lock().language).into(),
+        None => summary_of(&infos, &urls, &state.lock().language),
+    };
 
     let tid = format!("lan-tx-{}", random_hex(5));
-    state.lock().transfers.insert(
-        0,
-        new_transfer(&tid, &peer.id, &peer.device_kind, "send", &peer.name, &summary, total, &urls, "asking"),
-    );
+    {
+        let mut s = state.lock();
+        let mut view =
+            new_transfer(&tid, &peer.id, &peer.device_kind, "send", &peer.name, &summary, total, &urls, "asking");
+        if let Some(t) = &text {
+            view.text = Some(TextView::new(t));
+            s.texts.insert(tid.clone(), t.clone());
+        }
+        s.transfers.insert(0, view);
+    }
     let cancel = state.cancellable(&tid);
     state.broadcast_state();
+    let id = tid.clone();
 
     tokio::spawn(async move {
         let result = tokio::select! {
-            r = send_files(&state, addr, &expected_id, &peer.name, &tid, &list, infos, &urls, total) => r,
+            r = send_files(&state, addr, &expected_id, &peer.name, &tid, &list, infos, &urls, text.as_deref(), total) => r,
             _ = cancel.notified() => {
                 state.end_transfer(&tid, "cancelled", None);
                 return;
@@ -793,7 +1050,7 @@ pub async fn send(
             Err(e) => state.end_transfer(&tid, "failed", Some(error_code(&e))),
         }
     });
-    Ok(())
+    Ok(id)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -804,8 +1061,9 @@ async fn send_files(
     peer_name: &str,
     tid: &str,
     list: &[Outgoing],
-    infos: Vec<FileInfo>,
+    mut infos: Vec<FileInfo>,
     urls: &[String],
+    text: Option<&str>,
     total: u64,
 ) -> io::Result<Outcome> {
     let connector = TlsConnector::from(state.identity.client_config()?);
@@ -826,10 +1084,16 @@ async fn send_files(
     let nonce = random_hex(16);
     let my_name = state.lock().device_name.clone();
     write_msg(io.get_mut(), &Msg::Hello { name: my_name, commit: commitment(&nonce) }).await?;
-    let Msg::Welcome { nonce: theirs } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
+    let Msg::Welcome { nonce: theirs, text: knows_text } = read_msg(&mut io, HANDSHAKE_TIME).await? else {
         return Err(bad("expected welcome"));
     };
     let code = pairing_code(&state.identity.fingerprint(), expected_id, &nonce, &theirs);
+    // The bytes that follow are the same either way; only what the other side does with them isn't.
+    let as_text = knows_text && total <= MAX_TEXT as u64;
+    if text.is_some() && !as_text {
+        infos.push(FileInfo { name: text_file_name(&state.lock().language).into(), size: total });
+    }
+    let text_size = (text.is_some() && as_text).then_some(total);
     // The handshake proves that this is the device on screen, not that it is whose name it
     // shows. Only a person who compares the digits can tell, so nothing is sent before that.
     // The offer itself already carries links, so for them there is nothing left to hold back.
@@ -837,23 +1101,28 @@ async fn send_files(
         let mut guard = state.lock();
         let s = &mut *guard;
         let key = format!("lan:{expected_id}");
-        let known = s.contacts.contains_key(&key) || s.confirmed.get(&key).is_some_and(|n| n == peer_name);
-        let wait = (!known && !list.is_empty()).then(|| Arc::new(Notify::new()));
+        let known = s.is_known(&key, peer_name);
+        let wait = (!known && urls.is_empty()).then(|| Arc::new(Notify::new()));
         if let Some(w) = &wait {
             s.confirms.insert(tid.into(), w.clone());
         }
         if let Some(t) = s.transfers.iter_mut().find(|t| t.id == tid) {
             t.code = (!known).then_some(code);
             t.needs_confirm = wait.is_some();
+            t.as_file = text.is_some() && !as_text;
         }
         wait
     };
     state.broadcast_state();
 
-    write_msg(io.get_mut(), &Msg::Offer { nonce, files: infos, urls: urls.to_vec() }).await?;
+    write_msg(io.get_mut(), &Msg::Offer { nonce, files: infos, urls: urls.to_vec(), text: text_size }).await?;
     match read_msg(&mut io, PROMPT_TIME + HANDSHAKE_TIME).await? {
         Msg::Accept => {}
-        Msg::Decline => return Ok(Outcome::Declined),
+        Msg::Decline { why } => match why.as_deref() {
+            Some("no_room") => return Err(io::Error::other("no_room")),
+            Some("nobody_there") => return Err(io::Error::other("nobody_there")),
+            _ => return Ok(Outcome::Declined),
+        },
         _ => return Err(bad("unexpected answer")),
     }
     if let Some(confirmed) = confirmed {
@@ -869,6 +1138,11 @@ async fn send_files(
     let mut buf = vec![0u8; CHUNK];
     let mut last_emit = Instant::now();
     state.update_transfer_progress(tid, 0, Some(total), None);
+    if let Some(text) = text {
+        for part in text.as_bytes().chunks(CHUNK) {
+            timeout(STALL_TIME, io.get_mut().write_all(part)).await.map_err(|_| stalled())??;
+        }
+    }
     for f in list {
         let mut file = tokio::fs::File::open(&f.path).await?;
         // Exactly the promised size, even if the file grows or shrinks meanwhile: a single
@@ -914,6 +1188,49 @@ mod tests {
         let f = |n: &str| FileInfo { name: n.into(), size: 1 };
         assert_eq!(summary_of(&[f("Trip/a"), f("Trip/b/c")], &[], "en"), "Trip");
         assert_eq!(summary_of(&[f("Trip/a"), f("x.zip")], &[], "he"), "2 קבצים");
+    }
+
+    #[test]
+    fn addresses_are_read_as_people_type_them() {
+        let usual = discovery_port();
+        for (raw, host, port) in [
+            (" 192.168.1.20 ", "192.168.1.20", usual),
+            ("192.168.1.20:5000", "192.168.1.20", 5000),
+            ("Studio.local/", "studio.local", usual),
+        ] {
+            assert_eq!(parse_address(raw), Some((host.into(), port)), "{raw}");
+        }
+        for raw in ["", "  ", ":5", "a b", "10.0.0.1:x", "10.0.0.1:0", "10.0.0.1:99999", "http://a", "a/b", "$(id)"] {
+            assert_eq!(parse_address(raw), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_received_text_keeps_its_words_and_loses_its_commands() {
+        let clean = |s: &str| clean_text(s.as_bytes().to_vec()).unwrap();
+        assert_eq!(clean("שלום\r\n\tworld\r!"), "שלום\n\tworld\n!");
+        assert_eq!(clean("\u{1b}]0;x\u{7}\u{1b}[31mred\u{9b}2J"), "]0;x[31mred2J");
+        assert_eq!(clean("👨‍👩‍👧 \u{2067}עברית\u{2069}"), "👨‍👩‍👧 \u{2067}עברית\u{2069}");
+        assert!(clean_text(vec![0xff, 0xfe]).is_err());
+    }
+
+    #[test]
+    fn a_welcome_from_before_texts_is_understood() {
+        let old: Msg = serde_json::from_str(r#"{"t":"welcome","nonce":"ab"}"#).unwrap();
+        assert!(matches!(old, Msg::Welcome { text: false, .. }));
+        // And an offer without a text looks to an older Beam as it always did.
+        let offer = Msg::Offer { nonce: "n".into(), files: vec![], urls: vec![], text: None };
+        assert_eq!(serde_json::to_string(&offer).unwrap(), r#"{"t":"offer","nonce":"n","files":[],"urls":[]}"#);
+        // The same for an answer without a reason, in both directions.
+        assert_eq!(serde_json::to_string(&Msg::Decline { why: None }).unwrap(), r#"{"t":"decline"}"#);
+        assert!(matches!(serde_json::from_str(r#"{"t":"decline"}"#).unwrap(), Msg::Decline { why: None }));
+    }
+
+    #[tokio::test]
+    async fn an_answer_is_never_quoted() {
+        let evil = b"{\"t\":\"\\u001b]0;gotcha\\u0007\"}\n";
+        let Err(e) = read_msg(&mut BufReader::new(&evil[..]), Duration::from_secs(5)).await else { panic!() };
+        assert_eq!(error_code(&e), "bad_answer");
     }
 
     #[tokio::test]
