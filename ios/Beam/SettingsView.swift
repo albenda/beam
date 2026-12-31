@@ -21,11 +21,13 @@ struct SettingsView: View {
                         Text("Accept all").tag("always")
                     }
                     Toggle("Save photos and videos to Photos", isOn: $savesToPhotos)
-                } footer: { Text("Other files are in the Files app, under On My iPhone, Beam.") }
+                } footer: { Text("Other files are in the Files app, in the Beam folder.") }
 
                 Section {
                     link("Language", "globe", UIApplication.openSettingsURLString)
                     link("Beam for computers", "desktopcomputer", "https://github.com/albenda/beam")
+                    link("Help", "questionmark.circle", "https://albenda.github.io/beam/\(hebrew)support/")
+                    link("Privacy", "hand.raised", "https://albenda.github.io/beam/\(hebrew)privacy/")
                 } footer: {
                     Text("Beam sends straight from device to device over your own network, encrypted, with no account and no cloud. Receiving works while Beam is open.")
                 }
@@ -36,6 +38,9 @@ struct SettingsView: View {
         }
         .onAppear { name = engine.me?.name ?? "" }
     }
+
+    /// The Hebrew pages have the same names, in a folder of their own.
+    private var hebrew: String { Bundle.main.preferredLocalizations.first == "he" ? "he/" : "" }
 
     private func link(_ title: LocalizedStringKey, _ symbol: String, _ address: String) -> some View {
         Button { if let url = URL(string: address) { openURL(url) } } label: { Label(title, systemImage: symbol) }.foregroundStyle(.primary)

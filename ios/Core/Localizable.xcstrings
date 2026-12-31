@@ -721,16 +721,6 @@
     }
    }
   },
-  "Other files are in the Files app, under On My iPhone, Beam.": {
-   "localizations": {
-    "he": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "קבצים אחרים נמצאים באפליקציית קבצים, באייפון שלי, בתיקייה Beam."
-     }
-    }
-   }
-  },
   "Language": {
    "localizations": {
     "he": {
@@ -813,6 +803,56 @@
         }
        }
       }
+     }
+    }
+   }
+  },
+  "Nearby": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "בקרבת מקום"
+     }
+    }
+   }
+  },
+  "Tap to send": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "הקישו כדי לשלוח"
+     }
+    }
+   }
+  },
+  "Other files are in the Files app, in the Beam folder.": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "קבצים אחרים נמצאים באפליקציית קבצים, בתיקייה Beam."
+     }
+    }
+   }
+  },
+  "Help": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "עזרה"
+     }
+    }
+   }
+  },
+  "Privacy": {
+   "localizations": {
+    "he": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "פרטיות"
      }
     }
    }

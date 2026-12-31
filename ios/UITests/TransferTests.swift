@@ -57,7 +57,7 @@ final class TransferTests: XCTestCase {
         app.buttons["link"].firstMatch.tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssert(field.waitForExistence(timeout: 5))
-        field.typeText("example.com/hello")
+        field.typeText("example.com/trip")
         app.alerts.buttons.element(boundBy: 1).tap()
         XCTAssert(computer.waitForExistence(timeout: 5))
         shot("5-choose")
@@ -68,6 +68,8 @@ final class TransferTests: XCTestCase {
         let folder = ProcessInfo.processInfo.environment["SHOTS"] ?? ""
         while Date() < end, !FileManager.default.fileExists(atPath: folder + "/link-arrived") { usleep(300_000) }
         XCTAssert(FileManager.default.fileExists(atPath: folder + "/link-arrived"), "the link did not arrive")
+        sleep(1)
+        shot("8-sent")
         app.buttons["recent"].tap()
         XCTAssert(app.buttons["done"].waitForExistence(timeout: 15), "Recent did not open")
         sleep(1)

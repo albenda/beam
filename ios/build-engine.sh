@@ -2,6 +2,8 @@
 # Builds the Rust engine for the phone or the simulator that Xcode is building for.
 set -euo pipefail
 cd "$(dirname "$0")"
+# "xcodebuild ENGINE_READY=YES" uses the engine that is already in ios/build, on a Mac without Rust.
+[[ "${ENGINE_READY:-}" == YES ]] && exit 0
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 # Xcode's settings are meant for the phone; cargo also compiles small programs for this Mac.
