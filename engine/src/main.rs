@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod airdrop;
+mod cli;
 mod embedded_assets;
 mod http_server;
 
@@ -50,6 +51,11 @@ fn launch_app_window(url: &str) {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    if cli::is_command(&args) {
+        // Leaves at once, also while a question in the terminal still waits for an answer.
+        std::process::exit(cli::run(&args).await);
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -58,7 +64,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_target(false)
         .init();
 
-    let args: Vec<String> = std::env::args().collect();
     let demo_lang = args
         .iter()
         .position(|a| a == "--demo")
@@ -137,6 +142,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if open_window {
         launch_app_window(&ui_url);
+    }
+    if args.iter().any(|a| a == cli::HELPER) {
+        tokio::spawn(cli::quit_when_idle(state.clone()));
     }
 
     #[cfg(unix)]

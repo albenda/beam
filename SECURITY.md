@@ -12,9 +12,14 @@ computers were neither encrypted nor tied to a verified device.
   both screens are derived from both keys and from this transfer, so a match means that nobody is in
   between. The first time you send files to a device, no file leaves before you say that the digits
   match. Names of files, and links, are part of the request itself, which the other device sees before
-  that. Trusting a device stores its key, not its name.
+  that. A text is held back like a file: the request says only how long it is. Trusting a device stores its key, not its name.
 - **The window:** it talks to the program over `127.0.0.1` with a secret that only your user can read.
   Requests from other websites are refused.
+- **Texts:** a received text is shown and can be copied, and is never opened or run. Characters that are
+  commands to a terminal are taken out of it. Texts are kept in memory only, not on the
+  disk. AirDrop and Beam 3.1 know no texts, so they get a text file.
+- **Connecting by address** only makes two computers visible to each other. Trust and the six digits are
+  the same as for any other device.
 - **Received files:** names are cleaned so that nothing is written outside Downloads, existing files are
   never replaced, an interrupted file is removed, and Windows and macOS are told that the file came from
   another device, so they warn before running it. Beam itself never runs a received program.

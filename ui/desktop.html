@@ -29,6 +29,7 @@
     --spring: cubic-bezier(0.22, 1, 0.36, 1);
   }
   [data-theme="dark"] {
+    color-scheme: dark;
     --canvas: #161618;
     --surface: #242427;
     --raised: #2A2A2E;
@@ -264,6 +265,7 @@
   .island-code { text-align: center; padding: 0 4px 0 12px; border-inline-start: 1px solid var(--line); }
   .island-code small { display: block; font-size: 11px; color: var(--ink-3); }
   .island-code b { font-size: 20px; font-weight: 650; letter-spacing: 0.03em; }
+  .island-text { font-size: 13.5px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; unicode-bidi: plaintext; overflow-wrap: anywhere; user-select: text; cursor: text; }
   .progress-track { height: 5px; border-radius: 3px; background: var(--fill-strong); overflow: hidden; }
   .progress-fill { height: 100%; border-radius: 3px; background: var(--accent); transform-origin: left; transition: transform 110ms linear; }
   [dir="rtl"] .progress-fill { transform-origin: right; }
@@ -304,7 +306,20 @@
     width: 100%; height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px;
     background: var(--fill); color: var(--ink); font: inherit; font-size: 14px; outline: none; user-select: text;
   }
+  textarea.text-input { height: auto; min-height: 132px; max-height: 40vh; padding: 11px 14px; line-height: 1.5; resize: none; overflow-wrap: anywhere; }
+  /* The system's own list button ignores the theme, so on a dark sheet it was white on white. */
+  select.text-input {
+    appearance: none; -webkit-appearance: none; padding-inline-end: 38px; cursor: pointer; text-overflow: ellipsis;
+    background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2385858C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E") no-repeat right 14px center / 13px;
+  }
+  [dir="rtl"] select.text-input { background-position: left 14px center; }
+  select.text-input option { background: var(--raised); color: var(--ink); }
   .text-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .field-error { font-size: 12.5px; line-height: 1.5; color: var(--bad); }
+  .whole-text {
+    max-height: 46vh; overflow-y: auto; padding: 12px 14px; border-radius: 12px; background: var(--fill);
+    font-size: 14px; line-height: 1.55; white-space: pre-wrap; unicode-bidi: plaintext; overflow-wrap: anywhere; user-select: text; cursor: text;
+  }
   .note { font-size: 12px; line-height: 1.5; color: var(--ink-3); }
   .qr-frame { align-self: center; padding: 14px; border-radius: 18px; background: #FFF; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); line-height: 0; }
 
@@ -338,6 +353,7 @@
   .hist-info { flex: 1; min-width: 0; }
   .hist-name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hist-meta { font-size: 12px; color: var(--ink-3); }
+  .hist-thumb .icon { width: 21px; height: 21px; }
   .hist-btns { display: flex; gap: 4px; }
 
   .drop-veil {
@@ -412,9 +428,9 @@
       <svg class="icon" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M11 18h2"/></svg>
       <span class="label" id="lblPhone"></span>
     </button>
-    <button class="btn" id="btnSendUrl">
-      <svg class="icon" viewBox="0 0 24 24"><path d="M10 13.5a4.5 4.5 0 0 0 6.6.3l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4L11.4 6.2"/><path d="M14 10.5a4.5 4.5 0 0 0-6.6-.3l-2.6 2.6a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4"/></svg>
-      <span class="label" id="lblLink"></span>
+    <button class="btn" id="btnSendText">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>
+      <span class="label" id="lblText"></span>
     </button>
   </div>
   <div class="corner end">
@@ -433,6 +449,38 @@
   const I18N = {
     en: {
       cancelled: 'Cancelled',
+      textBtn: 'Text',
+      textTitle: 'Send a text or a link',
+      textSub: 'It appears on the other device with a Copy button',
+      textPlaceholder: 'Write or paste here',
+      textTo: 'To',
+      textAsLink: 'This is a link, so it gets an Open button there.',
+      textBig: 'This is long, so it arrives as a text file.',
+      textTooBig: 'This is too long. Save it as a file and send the file.',
+      textChoose: 'Choose a device',
+      aText: 'a text',
+      textPrompt: 'After you accept, it appears here with a Copy button',
+      textReceived: 'Text received ✓',
+      textAsFile: 'Delivered as a text file ✓',
+      textChars: (n) => `${n.toLocaleString('en')} characters`,
+      textRead: 'Show the whole text',
+      textCopied: 'Copied. You can paste it anywhere',
+      textFrom: (n) => `Text from <bdi>${n}</bdi>`,
+      textTo2: (n) => `Text to <bdi>${n}</bdi>`,
+      copyFailed: 'The text could not be copied. Select it and copy it yourself',
+      dismiss: 'Close',
+      noRecentNote: 'Texts stay in this list only while Beam is running.',
+      byAddress: 'Connect by address',
+      addressTitle: 'Connect by address',
+      addressSub: 'For a computer that has Beam open and does not show up by itself. It is enough to do this on one of the two.',
+      addressHere: (ip) => `The address of this computer is <bdi dir="ltr"><b>${ip}</b></bdi>`,
+      addressAdd: 'Connect',
+      addressLooking: 'Looking…',
+      addressFound: (n) => `Connected to ${n}`,
+      addressRow: 'A computer that does not show up',
+      addressOnline: (n) => `<bdi>${n}</bdi> answers there`,
+      addressOffline: 'Nobody answers there right now',
+      remove: 'Remove',
       cancelTransfer: 'Cancel transfer',
       quit: 'Quit Beam',
       lanModel: 'On your network',
@@ -444,6 +492,14 @@
       notifyIncoming: (n) => `${n} wants to share`,
       notifyDone: (n) => `Received from ${n}`,
       errors: {
+        text_alone: 'A text goes on its own, without files',
+        bad_address: 'That is not an address. It looks like 192.168.1.20',
+        address_not_found: 'No computer has that name on this network',
+        own_address: 'That is the address of this computer',
+        no_answer: 'No Beam answers there. Check that it is open and visible on that computer',
+        address_while_off: 'This computer is not visible, so the other one cannot answer it. Turn that on first',
+        address_gone: 'That address is no longer on the list',
+        too_many_addresses: 'There are too many addresses. Remove one first',
         prompt_gone: 'This request was already answered or has expired',
         peer_gone: 'That device is no longer in range',
         nothing_to_send: 'Nothing to send',
@@ -465,7 +521,6 @@
         file_changed: 'The file changed while it was being sent',
       },
       sendFiles: 'Send files',
-      link: 'Link',
       recent: 'Recent',
       autoAll: 'Accept all',
       autoTrusted: 'Trusted',
@@ -513,8 +568,6 @@
       addFilesBtn: 'Add files',
       noStaged: 'No files yet. You can also drop them on this window.',
       stagedAddedToast: 'Ready to download on the phone',
-      urlTitle: 'Send a link',
-      urlSub: 'The other device shows it with an Open button',
       urlNoPeers: 'No device in range yet.',
       sendLinkBtn: 'Send',
       renameTitle: 'Name of this computer',
@@ -565,6 +618,38 @@
     },
     he: {
       cancelled: 'בוטל',
+      textBtn: 'טקסט',
+      textTitle: 'שליחת טקסט או קישור',
+      textSub: 'במכשיר השני הוא מופיע עם כפתור העתקה',
+      textPlaceholder: 'כותבים או מדביקים כאן',
+      textTo: 'אל',
+      textAsLink: 'זה קישור, ולכן יופיע שם כפתור פתיחה.',
+      textBig: 'הטקסט ארוך, ולכן הוא יגיע כקובץ טקסט.',
+      textTooBig: 'הטקסט ארוך מדי. כדאי לשמור אותו כקובץ ולשלוח את הקובץ.',
+      textChoose: 'בחירת מכשיר',
+      aText: 'טקסט',
+      textPrompt: 'אחרי האישור הוא מופיע כאן עם כפתור העתקה',
+      textReceived: 'התקבל טקסט ✓',
+      textAsFile: 'נשלח כקובץ טקסט ✓',
+      textChars: (n) => `${n.toLocaleString('en')} תווים`,
+      textRead: 'הצגת הטקסט המלא',
+      textCopied: 'הועתק. אפשר להדביק בכל מקום',
+      textFrom: (n) => `טקסט מ־<bdi>${n}</bdi>`,
+      textTo2: (n) => `טקסט אל <bdi>${n}</bdi>`,
+      copyFailed: 'ההעתקה לא הצליחה. אפשר לסמן את הטקסט ולהעתיק ידנית',
+      dismiss: 'סגירה',
+      noRecentNote: 'טקסטים נשארים ברשימה רק כל עוד Beam פועל.',
+      byAddress: 'חיבור לפי כתובת',
+      addressTitle: 'חיבור לפי כתובת',
+      addressSub: 'למחשב שבו Beam פתוח והוא לא מופיע מעצמו. מספיק לעשות את זה באחד משני המחשבים.',
+      addressHere: (ip) => `הכתובת של המחשב הזה היא <bdi dir="ltr"><b>${ip}</b></bdi>`,
+      addressAdd: 'חיבור',
+      addressLooking: 'מחפש…',
+      addressFound: (n) => `מחובר אל ${n}`,
+      addressRow: 'מחשב שלא מופיע',
+      addressOnline: (n) => `<bdi>${n}</bdi> עונה שם`,
+      addressOffline: 'אף אחד לא עונה שם כרגע',
+      remove: 'הסרה',
       cancelTransfer: 'ביטול ההעברה',
       quit: 'סגירת Beam',
       lanModel: 'ברשת שלך',
@@ -576,6 +661,14 @@
       notifyIncoming: (n) => `בקשת שיתוף מ־${n}`,
       notifyDone: (n) => `התקבל מ־${n}`,
       errors: {
+        text_alone: 'טקסט נשלח לבדו, בלי קבצים',
+        bad_address: 'זאת לא כתובת. כתובת נראית כמו 192.168.1.20',
+        address_not_found: 'אין ברשת הזאת מחשב בשם הזה',
+        own_address: 'זאת הכתובת של המחשב הזה',
+        no_answer: 'אף Beam לא עונה שם. כדאי לבדוק שהוא פתוח וגלוי במחשב ההוא',
+        address_while_off: 'המחשב הזה לא גלוי, ולכן השני לא יכול לענות לו. קודם מפעילים את זה',
+        address_gone: 'הכתובת כבר לא ברשימה',
+        too_many_addresses: 'יש יותר מדי כתובות. קודם מסירים אחת',
         prompt_gone: 'הבקשה כבר נענתה או שפג הזמן',
         peer_gone: 'המכשיר כבר לא בטווח',
         nothing_to_send: 'אין מה לשלוח',
@@ -597,7 +690,6 @@
         file_changed: 'הקובץ השתנה בזמן השליחה',
       },
       sendFiles: 'שליחת קבצים',
-      link: 'קישור',
       recent: 'אחרונים',
       autoAll: 'לקבל הכול',
       autoTrusted: 'מוכרים',
@@ -645,8 +737,6 @@
       addFilesBtn: 'הוספת קבצים',
       noStaged: 'עדיין אין כאן קבצים. אפשר גם לגרור אותם לחלון.',
       stagedAddedToast: 'מוכן להורדה בטלפון',
-      urlTitle: 'שליחת קישור',
-      urlSub: 'במכשיר השני הוא מופיע עם כפתור פתיחה',
       urlNoPeers: 'עדיין אין מכשיר בטווח.',
       sendLinkBtn: 'שליחה',
       renameTitle: 'שם המחשב',
@@ -770,7 +860,7 @@
     setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 3200);
   }
 
-  async function apiAction(payload) {
+  async function apiAction(payload, quiet = false) {
     const res = await fetch('/api/action', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -778,7 +868,7 @@
     });
     const data = await res.json();
     if (!data.ok) {
-      showToast(errText(data.error));
+      if (!quiet) showToast(errText(data.error));
       throw new Error(data.error);
     }
     return data;
@@ -790,6 +880,9 @@
   let drawerOpen = false;
   let hoveredPeerId = null;
   let browserPickMode = 'send';
+  let draft = '';        // what was written in the text sheet and not sent yet
+  let textTarget = null; // the device that the last text went to
+  let readId = null;     // the text that is open in full
   let pickTarget = null; // the device that was clicked, kept while the file dialog is open
 
   function curLang() {
@@ -831,6 +924,68 @@
     pickTarget = null;
     sendOrQueue(paths, target);
   };
+
+  // A copied text that was pasted into the window: the person sees it before it goes anywhere.
+  window.beamReceiveNativeText = (text) => openTextSheet(text, hoveredPeerId);
+
+  function openTextSheet(text, target) {
+    if (typeof text === 'string' && text.trim()) draft = text;
+    if (target) textTarget = target;
+    activeModal = 'text';
+    document.getElementById('textModalCard')?.remove();
+    renderModals();
+  }
+
+  // The state holds only the beginning of a long text. The rest is fetched when it is first
+  // shown, so that it is here when Copy is clicked: a browser lets a page copy only at once.
+  const wholeTexts = new Map();
+  function wholeText(entry) {
+    if (!entry.text.cut) return entry.text.preview;
+    if (!wholeTexts.has(entry.id)) {
+      wholeTexts.set(entry.id, null);
+      fetch(`/api/text?${new URLSearchParams({ id: entry.id })}`)
+        .then(r => r.ok ? r.text() : Promise.reject(new Error('gone')))
+        .then(words => { wholeTexts.set(entry.id, words); renderAll(); })
+        .catch(() => wholeTexts.delete(entry.id));
+    }
+    return wholeTexts.get(entry.id);
+  }
+
+  async function copyText(words) {
+    if (words == null) return false;
+    try {
+      await navigator.clipboard.writeText(words);
+      return true;
+    } catch (_) {
+      const area = document.createElement('textarea');
+      area.value = words;
+      area.style.cssText = 'position:fixed;opacity:0;user-select:text';
+      document.body.appendChild(area);
+      area.select();
+      const done = document.execCommand('copy');
+      area.remove();
+      return done;
+    }
+  }
+
+  function bindTexts(root) {
+    const entry = (id) => snap.transfers.find(x => x.id === id && x.text) || snap.history.find(x => x.id === id && x.text);
+    root.querySelectorAll('[data-copy]').forEach(b => {
+      b.onclick = async () => {
+        const e = entry(b.dataset.copy);
+        const done = e && await copyText(wholeText(e));
+        showToast(done ? T().textCopied : T().copyFailed);
+        // Copied, so it has done its work on the main screen. It stays under Recent.
+        if (done && b.dataset.then === 'dismiss') apiAction({ action: 'dismiss', id: e.id }).catch(() => {});
+      };
+    });
+    root.querySelectorAll('[data-read]').forEach(b => {
+      b.onclick = () => { readId = b.dataset.read; activeModal = 'read'; renderModals(); };
+    });
+    root.querySelectorAll('[data-dismiss]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'dismiss', id: b.dataset.dismiss }).catch(() => {});
+    });
+  }
 
   function sendOrQueue(paths, target) {
     const peers = snap?.peers || [];
@@ -893,7 +1048,7 @@
     const t = T();
     const say = (id, words) => { document.getElementById(id).textContent = words; };
     say('lblSendFiles', t.sendFiles);
-    say('lblLink', t.link);
+    say('lblText', t.textBtn);
     say('lblRecent', t.recent);
     say('lblPhone', t.qrBadge);
     say('dropVeil', t.dropVeil);
@@ -985,11 +1140,13 @@
           <div class="empty-actions">
             <button class="btn" id="btnEmptyScan">${esc(t.scanNow)}</button>
             <button class="btn" id="btnEmptyQr">${esc(t.connectPhone)}</button>
+            <button class="btn" id="btnEmptyAddress">${esc(t.byAddress)}</button>
           </div>
         </div>`);
       document.getElementById('btnEmptyScan').onclick = () => {
         apiAction({ action: 'scan' }).then(() => showToast(t.scanningToast));
       };
+      document.getElementById('btnEmptyAddress').onclick = () => { activeModal = 'address'; renderModals(); };
       document.getElementById('btnEmptyQr').onclick = () => { activeModal = 'qr'; renderModals(); };
       return;
     }
@@ -1001,7 +1158,8 @@
         <circle class="progress-ring-bar" cx="58" cy="58" r="56" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - part)}"/>
       </svg>`;
     const html = snap.peers.map((p, i) => {
-      const tx = snap.transfers.find(tr => tr.peer_id === p.id);
+      // A text that waits to be copied stays on screen, but it is no longer news about its sender.
+      const tx = snap.transfers.find(tr => tr.peer_id === p.id && !(waitsToBeCopied(tr) && Date.now() - tr.updated_ms > 15000));
       let pct = 0, ringHtml = '', statusText = p.transport === 'lan' ? t.lanModel : p.model, statusCls = '';
       if (tx) {
         if (tx.status === 'asking') {
@@ -1072,6 +1230,28 @@
     });
   }
 
+  const waitsToBeCopied = (tx) => Boolean(tx.text) && tx.direction === 'receive' && tx.status === 'completed';
+  const TEXT_ICON = '<svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9"/></svg>';
+
+  function textIsland(tx) {
+    const t = T();
+    wholeText(tx);
+    return `
+      <div class="transfer-island" data-key="${esc(tx.id)}-text">
+        <div class="island-thumb">${TEXT_ICON}</div>
+        <div class="island-body">
+          <div class="island-meta"><span>${t.textFrom(esc(tx.peer_name))}</span></div>
+          <div class="island-text" dir="auto">${esc(tx.text.preview.trim())}</div>
+        </div>
+        <div class="island-actions" data-key="actions">
+          <button class="btn btn-small btn-primary" data-copy="${esc(tx.id)}" data-then="dismiss">${esc(t.copy)}</button>
+          <button class="btn btn-small btn-round" style="width:28px" data-read="${esc(tx.id)}" title="${esc(t.textRead)}" aria-label="${esc(t.textRead)}">${READ_ICON}</button>
+          <button class="btn btn-small btn-round" style="width:28px" data-dismiss="${esc(tx.id)}" title="${esc(t.dismiss)}" aria-label="${esc(t.dismiss)}"><svg class="icon" style="width:13px" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+        </div>
+      </div>`;
+  }
+  const READ_ICON = '<svg class="icon" style="width:14px" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19 5l-6 6M5 19l6-6"/></svg>';
+
   function renderTransferIsland() {
     const slot = document.getElementById('transferIslandSlot');
     const t = T();
@@ -1079,6 +1259,14 @@
     const tx = (snap.transfers || []).find(tr => !promptIds.has(tr.id));
     document.getElementById('radarStage').classList.toggle('has-transfer', Boolean(tx));
     if (!tx) { slot.innerHTML = ''; slot.dataset.html = ''; return; }
+    if (waitsToBeCopied(tx)) {
+      const card = textIsland(tx);
+      if (slot.dataset.html === card) return;
+      slot.dataset.html = card;
+      patch(slot, card);
+      bindTexts(slot);
+      return;
+    }
 
     const pct = tx.bytes_total > 0 ? Math.min(1, tx.bytes_done / tx.bytes_total) : (tx.status === 'completed' ? 1 : 0.08);
     const speed = formatSpeed(tx.speed_bps);
@@ -1092,6 +1280,7 @@
     let rightStatus = '';
     if (tx.status === 'asking') rightStatus = t.waitingAccept;
     else if (tx.status === 'transferring') rightStatus = speed || `${Math.round(pct * 100)}%`;
+    else if (tx.status === 'completed' && tx.as_file) rightStatus = t.textAsFile;
     else if (tx.status === 'completed') rightStatus = tx.direction === 'receive' ? t.savedDownloads : t.sentSuccess;
     else if (tx.status === 'declined') rightStatus = t.declined;
     else if (tx.status === 'cancelled') rightStatus = t.cancelled;
@@ -1099,7 +1288,7 @@
 
     const thumbInner = tx.thumbnail
       ? `<img src="${tx.thumbnail}" alt="" />`
-      : `<svg class="icon" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19"/></svg>`;
+      : tx.text ? TEXT_ICON : `<svg class="icon" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19"/></svg>`;
 
     let actionsHtml = '';
     if ((tx.status === 'transferring' || tx.status === 'asking') && tx.transport !== 'airdrop') {
@@ -1180,6 +1369,9 @@
         + `<div class="command"><code dir="ltr">${esc(MAC_COMMAND)}</code></div>`;
     }
 
+    const places = me.addresses.map(a => row(a.address, a.name ? t.addressOnline(esc(a.name)) : esc(t.addressOffline),
+      `<button class="btn btn-small" data-forget="${esc(a.address)}">${esc(t.remove)}</button>`)).join('');
+
     return `
       <div class="sheet-head">
         <div class="offer-title">${esc(t.settings)}</div>
@@ -1189,6 +1381,10 @@
         ${row(t.nameRow, `<span class="bidi-auto">${esc(me.name)}</span>`, `<button class="btn btn-small" id="btnRename">${esc(t.edit)}</button>`)}
         ${row(t.incomingRow, esc(t.incomingHelp[me.auto_accept]), pick('auto_accept', [['ask', t.autoAsk], ['trusted', t.autoTrusted], ['always', t.autoAll]], me.auto_accept))}
         ${row(t.folderRow, `<bdi dir="ltr">${esc(me.download_dir)}</bdi>`, `<button class="btn btn-small" id="btnOpenDownloads">${esc(t.openBtn)}</button>`)}
+      </div>
+      <div class="group">
+        ${row(t.addressRow, t.addressHere(esc(me.lan_ip)), `<button class="btn btn-small" id="btnAddress">${esc(t.byAddress)}</button>`)}
+        ${places}
       </div>
       <div class="group">${airdrop}</div>
       <div class="group">
@@ -1205,6 +1401,10 @@
     const on = (id, act) => { const el = document.getElementById(id); if (el) el.onclick = act; };
     on('btnCloseModal', () => { activeModal = null; renderModals(); });
     on('btnRename', () => { activeModal = 'rename'; renderModals(); });
+    on('btnAddress', () => { activeModal = 'address'; renderModals(); });
+    document.querySelectorAll('[data-forget]').forEach(b => {
+      b.onclick = () => apiAction({ action: 'remove_address', address: b.dataset.forget }).catch(() => {});
+    });
     on('btnOpenDownloads', () => apiAction({ action: 'open_downloads' }).catch(() => {}));
     on('btnCopyCommand', () => navigator.clipboard.writeText(MAC_COMMAND).then(() => showToast(T().copied)).catch(() => {}));
     on('btnQuit', () => {
@@ -1217,6 +1417,26 @@
     document.querySelectorAll('[data-airdrop]').forEach(b => {
       b.onclick = () => apiAction({ action: 'set_settings', airdrop: b.dataset.airdrop === 'true' }).catch(() => {});
     });
+  }
+
+  /** The address, if everything that was written is one web link. "notes.txt" is not. */
+  function asLink(words) {
+    const w = words.trim();
+    if (/\s/.test(w)) return null;
+    const full = /^www\.[^.]+\./i.test(w) ? `https://${w}` : w;
+    if (!/^https?:\/\/[^/]/i.test(full)) return null;
+    try { return new URL(full) && full; } catch (_) { return null; }
+  }
+
+  function checkDraft() {
+    const t = T();
+    const note = document.getElementById('textNote');
+    // The engine counts bytes, and so does this. It is worth counting only when it may matter.
+    const size = draft.length > 300000 ? new Blob([draft]).size : 0;
+    const tooBig = size > 4 << 20;
+    note.textContent = asLink(draft) ? t.textAsLink : tooBig ? t.textTooBig : size > 1 << 20 ? t.textBig : '';
+    note.hidden = !note.textContent;
+    document.getElementById('btnSendDraft').disabled = !draft.trim() || tooBig || !document.getElementById('selTextPeer').value;
   }
 
   let menuOpen = false;
@@ -1234,6 +1454,7 @@
   }
 
   let shownPromptId = null;
+  let promptOverTyping = false;
   function renderModals() {
     const slot = document.getElementById('modalSlot');
     const t = T();
@@ -1242,6 +1463,7 @@
       const inc = snap.incoming[0];
       if (shownPromptId === inc.id && document.getElementById('incomingSheetCard')) return;
       shownPromptId = inc.id;
+      promptOverTyping = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
       const rowsHtml = inc.urls && inc.urls.length
         ? inc.urls.map(u => `<div class="offer-file-row"><span class="offer-file-name bidi-auto">${esc(u)}</span></div>`).join('')
         : (inc.files || []).map(f => `
@@ -1256,12 +1478,12 @@
             <div class="offer-from">
               <div class="avatar-circle">${deviceSvg(inc.device_kind)}</div>
               <div>
-                <div class="offer-title">${t.wantsToShare(esc(inc.sender_name), esc(inc.summary))}</div>
-                <div class="offer-sub">${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi> · ` : ''}${esc(t.savesTo)}</div>
+                <div class="offer-title">${t.wantsToShare(esc(inc.sender_name), esc(inc.is_text ? t.aText : inc.summary))}</div>
+                <div class="offer-sub">${inc.is_text ? esc(t.textPrompt) : inc.urls.length ? '' : `${inc.total_bytes > 0 ? `<bdi dir="ltr">${formatBytes(inc.total_bytes)}</bdi> · ` : ''}${esc(t.savesTo)}`}</div>
               </div>
             </div>
             ${inc.thumbnail ? `<div class="offer-preview-box"><img src="${inc.thumbnail}" alt="" /></div>` : ''}
-            ${inc.thumbnail && inc.files.length === 1 ? '' : `<div class="offer-files-list">${rowsHtml}</div>`}
+            ${inc.is_text || (inc.thumbnail && inc.files.length === 1) ? '' : `<div class="offer-files-list">${rowsHtml}</div>`}
             ${inc.code ? `
             <div class="pair-code-box">
               <span>${esc(t.codeReceive)}</span>
@@ -1337,36 +1559,128 @@
       return;
     }
 
-    if (activeModal === 'url' && snap) {
-      if (document.getElementById('urlModalCard')) return;
-      const peerOpts = snap.peers.map(p => `<option value="${esc(p.id)}">${esc(p.name)} </option>`).join('');
-      slot.innerHTML = `
+    if (activeModal === 'text' && snap) {
+      const peers = snap.peers;
+      const options = peers.map(p => `<option value="${esc(p.id)}">${esc(p.name)} </option>`).join('');
+      let sel = document.getElementById('selTextPeer');
+      if (!document.getElementById('textModalCard')) {
+        slot.innerHTML = `
         <div class="scrim" id="modalScrim">
-          <div class="glass-sheet" id="urlModalCard">
-            <div class="offer-title">${esc(t.urlTitle)}</div>
-            <div class="offer-sub">${esc(t.urlSub)}</div>
-            <input class="text-input" id="inpUrl" type="url" placeholder="https://..." dir="ltr" />
-            ${snap.peers.length > 0
-              ? `<select class="text-input" id="selUrlPeer">${peerOpts}</select>`
-              : `<div style="font-size:12.5px;color:var(--ink-3)">${esc(t.urlNoPeers)}</div>`}
+          <div class="glass-sheet" id="textModalCard">
+            <div class="offer-title">${esc(t.textTitle)}</div>
+            <div class="offer-sub">${esc(t.textSub)}</div>
+            <textarea class="text-input" id="inpText" dir="auto" maxlength="1000000" placeholder="${esc(t.textPlaceholder)}"></textarea>
+            <div class="note" id="textNote" hidden></div>
+            <select class="text-input" id="selTextPeer" aria-label="${esc(t.textTo)}"></select>
+            <div class="note" id="textNoPeers">${esc(t.urlNoPeers)}</div>
             <div class="sheet-actions">
               <button class="btn" id="btnCloseModal">${esc(t.cancel)}</button>
-              <button class="btn btn-primary" id="btnConfirmUrl" ${snap.peers.length === 0 ? 'disabled' : ''}>${esc(t.sendLinkBtn)}</button>
+              <button class="btn btn-primary" id="btnSendDraft">${esc(t.sendLinkBtn)}</button>
             </div>
           </div>
         </div>`;
-      const inp = document.getElementById('inpUrl');
-      setTimeout(() => inp && inp.focus(), 30);
+        sel = document.getElementById('selTextPeer');
+        const inp = document.getElementById('inpText');
+        inp.value = draft;
+        inp.oninput = () => { draft = inp.value; checkDraft(); };
+        inp.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.getElementById('btnSendDraft').click(); } };
+        setTimeout(() => inp.focus(), 30);
+        sel.onchange = () => { textTarget = sel.value; renderModals(); };
+        // What was written stays for the next time, unless the person cancels.
+        document.getElementById('btnCloseModal').onclick = () => { draft = ''; activeModal = null; renderModals(); };
+        document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
+        document.getElementById('btnSendDraft').onclick = () => {
+          if (!draft.trim() || !sel.value) return;
+          const link = asLink(draft);
+          const goods = link ? { urls: [link] } : { text: draft };
+          textTarget = sel.value;
+          apiAction({ action: 'send', peer_id: sel.value, ...goods })
+            .then(() => { draft = ''; activeModal = null; renderModals(); }).catch(() => {});
+        };
+      }
+      // Devices come and go while someone writes. If the chosen one left, the text must not go
+      // to the next in the list, so nothing is chosen until it is back or another is picked.
+      if (!textTarget && peers.length) textTarget = peers[0].id;
+      const here = peers.some(p => p.id === textTarget);
+      const shown = (here ? '' : `<option value="" disabled>${esc(t.textChoose)}</option>`) + options;
+      if (sel.dataset.options !== shown) {
+        sel.dataset.options = shown;
+        sel.innerHTML = shown;
+        sel.value = here ? textTarget : '';
+      }
+      sel.hidden = !peers.length;
+      document.getElementById('textNoPeers').hidden = Boolean(peers.length);
+      checkDraft();
+      return;
+    }
+
+    if (activeModal === 'read' && snap) {
+      const entry = snap.history.find(h => h.id === readId && h.text) || snap.transfers.find(x => x.id === readId && x.text);
+      if (entry) {
+        const words = wholeText(entry);
+        const html = `
+          <div class="sheet-head">
+            <div class="offer-title">${(entry.direction === 'receive' ? t.textFrom : t.textTo2)(esc(entry.peer_name))}</div>
+            <button class="btn btn-small" id="btnCloseModal">${esc(t.closeBtn)}</button>
+          </div>
+          <div class="whole-text" dir="auto">${esc(words ?? entry.text.preview)}</div>
+          <div class="sheet-head">
+            <span class="note">${esc(t.textChars(entry.text.chars))}</span>
+            <button class="btn btn-primary" data-copy="${esc(entry.id)}">${esc(t.copy)}</button>
+          </div>`;
+        const card = document.getElementById('readModalCard');
+        if (card && slot.dataset.read === html) return;
+        slot.dataset.read = html;
+        slot.innerHTML = `<div class="scrim" id="modalScrim"><div class="glass-sheet wide" id="readModalCard">${html}</div></div>`;
+        document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
+        document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
+        bindTexts(slot);
+        return;
+      }
+      activeModal = null;
+    }
+
+    if (activeModal === 'address' && snap) {
+      if (document.getElementById('addressModalCard')) return;
+      slot.innerHTML = `
+        <div class="scrim" id="modalScrim">
+          <div class="glass-sheet" id="addressModalCard">
+            <div class="offer-title">${esc(t.addressTitle)}</div>
+            <div class="offer-sub">${esc(t.addressSub)}</div>
+            <input class="text-input" id="inpAddress" type="text" placeholder="192.168.1.20" dir="ltr" autocomplete="off" spellcheck="false" />
+            <div class="field-error" id="addressError" role="alert" hidden></div>
+            <div class="note">${t.addressHere(esc(snap.me.lan_ip))}</div>
+            <div class="sheet-actions">
+              <button class="btn" id="btnCloseModal">${esc(t.cancel)}</button>
+              <button class="btn btn-primary" id="btnAddAddress">${esc(t.addressAdd)}</button>
+            </div>
+          </div>
+        </div>`;
+      const inp = document.getElementById('inpAddress');
+      const go = document.getElementById('btnAddAddress');
+      const wrong = document.getElementById('addressError');
+      setTimeout(() => inp.focus(), 30);
       document.getElementById('btnCloseModal').onclick = () => { activeModal = null; renderModals(); };
       document.getElementById('modalScrim').onclick = (e) => { if (e.target.id === 'modalScrim') { activeModal = null; renderModals(); } };
-      document.getElementById('btnConfirmUrl').onclick = () => {
-        const u = inp.value.trim();
-        const pid = document.getElementById('selUrlPeer')?.value;
-        if (!u || !pid) return;
-        const normalized = /^https?:\/\//i.test(u) ? u : `https://${u}`;
-        activeModal = null;
-        renderModals();
-        apiAction({ action: 'send', peer_id: pid, urls: [normalized] }).catch(() => {});
+      inp.oninput = () => { wrong.hidden = true; };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
+      go.onclick = async () => {
+        const address = inp.value.trim();
+        if (!address || go.disabled) return;
+        wrong.hidden = true;
+        go.disabled = true;
+        go.textContent = T().addressLooking;
+        try {
+          const { message } = await apiAction({ action: 'add_address', address }, true);
+          const name = snap.peers.find(p => p.id === message)?.name || address;
+          showToast(T().addressFound(name));
+          if (activeModal === 'address') { activeModal = null; renderModals(); }
+        } catch (e) {
+          wrong.textContent = errText(e.message);
+          wrong.hidden = false;
+        }
+        go.disabled = false;
+        go.textContent = T().addressAdd;
       };
       return;
     }
@@ -1444,6 +1758,21 @@
     const listHtml = items.length === 0
       ? `<div style="text-align:center;color:var(--ink-3);font-size:13px;margin-top:40px">${esc(t.noRecent)}</div>`
       : items.map(h => {
+          if (h.text) {
+            wholeText(h);
+            return `
+            <div class="hist-card">
+              <div class="hist-thumb">${TEXT_ICON}</div>
+              <div class="hist-info">
+                <div class="hist-name" dir="auto" style="text-align:${curLang() === 'he' ? 'right' : 'left'}">${esc(h.text.preview.trim())}</div>
+                <div class="hist-meta tabular">${h.direction === 'receive' ? t.histFrom(esc(h.peer_name)) : t.histTo(esc(h.peer_name))}</div>
+              </div>
+              <div class="hist-btns">
+                <button class="btn btn-small" data-copy="${esc(h.id)}">${esc(t.copy)}</button>
+                <button class="btn btn-small btn-round" style="width:28px" data-read="${esc(h.id)}" title="${esc(t.textRead)}" aria-label="${esc(t.textRead)}">${READ_ICON}</button>
+              </div>
+            </div>`;
+          }
           const thumbHtml = h.thumbnail ? `<img src="${h.thumbnail}" alt="" />` : deviceSvg(h.device_kind);
           const dirHtml = h.direction === 'receive' ? t.histFrom(esc(h.peer_name)) : t.histTo(esc(h.peer_name));
           const sizeHtml = h.total_bytes ? ` · <bdi dir="ltr">${formatBytes(h.total_bytes)}</bdi>` : '';
@@ -1473,7 +1802,7 @@
               <button class="btn btn-small" id="btnCloseDrawer">${esc(t.closeBtn)}</button>
             </div>
           </div>
-          <div class="drawer-list">${listHtml}</div>
+          <div class="drawer-list">${listHtml}${items.some(h => h.text) ? `<div class="note" style="padding-top:12px">${esc(t.noRecentNote)}</div>` : ''}</div>
         </aside>
       </div>`);
 
@@ -1481,6 +1810,7 @@
     document.getElementById('drawerScrim').onclick = (e) => { if (e.target.id === 'drawerScrim') { drawerOpen = false; slot.innerHTML = ''; } };
     const clr = document.getElementById('btnClearHist');
     if (clr) clr.onclick = () => apiAction({ action: 'clear_history' });
+    bindTexts(slot);
 
     slot.querySelectorAll('[data-open-path]').forEach(b => {
       b.onclick = () => apiAction({ action: 'open_path', path: b.dataset.openPath }).catch(() => {});
@@ -1493,7 +1823,7 @@
   document.getElementById('selfOrb').onclick = () => apiAction({ action: 'scan' }).then(() => showToast(T().scanningToast));
   document.getElementById('selfNameBtn').onclick = () => { activeModal = 'rename'; renderModals(); };
   document.getElementById('btnPickFiles').onclick = () => pickLocalFiles(false);
-  document.getElementById('btnSendUrl').onclick = () => { activeModal = 'url'; renderModals(); };
+  document.getElementById('btnSendText').onclick = () => openTextSheet();
   document.getElementById('btnTurboQr').onclick = () => { activeModal = 'qr'; renderModals(); };
   document.getElementById('btnHistory').onclick = () => { drawerOpen = !drawerOpen; renderAll(); };
   document.getElementById('btnSettings').onclick = () => { activeModal = 'settings'; renderModals(); };
@@ -1509,11 +1839,13 @@
       else if (drawerOpen) { drawerOpen = false; renderAll(); }
       else if (queuedFiles.length) { queuedFiles = []; renderAll(); }
     } else if (e.key === 'Enter' && snap && snap.incoming && snap.incoming.length > 0) {
+      // Someone who was writing when the question came up may not have seen it yet.
+      if (promptOverTyping || e.repeat) return;
       const inc = snap.incoming[0];
       const trust = document.getElementById('chkTrustSender')?.checked ?? false;
       apiAction({ action: 'answer_incoming', id: inc.id, accept: true, trust_sender: trust }).catch(() => {});
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
       if (hasNativeWindow()) {
         window.webkit.messageHandlers.beam.postMessage(JSON.stringify({ cmd: 'paste_clipboard' }));
       }
@@ -1521,7 +1853,9 @@
   });
 
   window.addEventListener('paste', (e) => {
-    if (!hasNativeWindow() && e.clipboardData?.files.length) uploadBrowserFiles(e.clipboardData.files, 'send', hoveredPeerId);
+    if (hasNativeWindow() || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (e.clipboardData?.files.length) uploadBrowserFiles(e.clipboardData.files, 'send', hoveredPeerId);
+    else if (e.clipboardData?.getData('text/plain').trim()) openTextSheet(e.clipboardData.getData('text/plain'), hoveredPeerId);
   });
 
   // Shows which device the files would go to.

@@ -59,6 +59,10 @@ pub fn lan_ip() -> String {
         .to_string()
 }
 
+pub fn is_own(ip: IpAddr) -> bool {
+    ip.is_loopback() || if_addrs::get_if_addrs().unwrap_or_default().iter().any(|i| i.ip() == ip)
+}
+
 /// Networks that exist only inside this computer, or that lead elsewhere.
 pub fn virtual_interfaces() -> Vec<String> {
     let mut names: Vec<String> =

@@ -47,6 +47,16 @@ fn http(port: u16, request: &str, body: &[u8]) -> Reply {
 
 impl Beam {
     fn start(name: &str, discovery: u16) -> Self {
+        Self::start_with(name, discovery, &[])
+    }
+
+    fn start_with(name: &str, discovery: u16, env: &[(&str, &str)]) -> Self {
+        let dir = Self::folder(name);
+        let child = Self::command(dir.path(), discovery).envs(env.iter().copied()).spawn().unwrap();
+        Self::ready(child, dir, discovery)
+    }
+
+    fn folder(name: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("config")).unwrap();
         std::fs::create_dir_all(dir.path().join("downloads")).unwrap();
@@ -55,7 +65,7 @@ impl Beam {
             json!({ "device_name": name }).to_string(),
         )
         .unwrap();
-        Self::start_in(dir, discovery)
+        dir
     }
 
     fn start_in(dir: tempfile::TempDir, discovery: u16) -> Self {
@@ -95,6 +105,21 @@ impl Beam {
             .env("BEAM_DISCOVERY_PORT", discovery.to_string())
             .stdout(Stdio::null());
         c
+    }
+
+    /// Runs "beam ..." in the terminal of this computer, with `input` coming through a pipe.
+    fn terminal(&self, args: &[&str], input: &str) -> Child {
+        terminal(self.dir.path(), self.discovery, args, input)
+    }
+
+    /// The whole of a text that was sent or received.
+    fn text(&self, id: &Value) -> Reply {
+        let id = id.as_str().unwrap();
+        http(
+            self.port,
+            &format!("GET /api/text?id={id} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nCookie: {}\r\n\r\n", self.port, self.cookie),
+            b"",
+        )
     }
 
     fn downloads(&self) -> PathBuf {
@@ -178,6 +203,21 @@ impl Beam {
         let (host, path) = rest.split_once('/').unwrap();
         (host.rsplit(':').next().unwrap().parse().unwrap(), format!("/{path}"))
     }
+}
+
+fn terminal(dir: &Path, discovery: u16, args: &[&str], input: &str) -> Child {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_beam-engine"));
+    c.envs(Beam::command(dir, discovery).get_envs().filter_map(|(k, v)| Some((k, v?))));
+    let mut child =
+        c.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    child
+}
+
+/// What a command printed, and whether it worked.
+fn printed(child: Child) -> (bool, String, String) {
+    let o = child.wait_with_output().unwrap();
+    (o.status.success(), String::from_utf8(o.stdout).unwrap(), String::from_utf8(o.stderr).unwrap())
 }
 
 fn wait<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
@@ -543,4 +583,239 @@ fn an_iphone_finds_a_computer_and_is_answered() {
         (answer["id"] == id.as_str() && answer["port"].as_u64()? > 0).then_some(())
     });
     assert_eq!(a.sees("My phone")["device_kind"], "iphone");
+}
+
+#[test]
+fn a_text_arrives_to_be_copied_and_never_touches_the_disk() {
+    let (a, b) = pair();
+    let secret = "סיסמה: correct horse\n\tשורה שנייה";
+    let to = a.sees("Bravo")["id"].clone();
+    assert_eq!(a.act(json!({ "action": "send", "peer_id": to, "text": "  \n" }))["error"], "nothing_to_send");
+    let file = a.write("x.txt", b"x");
+    let both = a.act(json!({ "action": "send", "peer_id": to, "text": "a", "paths": [file] }));
+    assert_eq!(both["error"], "text_alone");
+
+    a.act(json!({ "action": "send", "peer_id": to, "text": secret }));
+    let ask = b.prompt();
+    assert_eq!(ask["is_text"], true);
+    assert_eq!(ask["total_bytes"], secret.len());
+    assert_eq!(ask["code"], a.transfer("asking")["code"]);
+    assert!(!ask.to_string().contains("horse"), "the question holds only the size: {ask}");
+    b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true, "trust_sender": true }));
+    // Even after a yes, nothing leaves before the digits are compared.
+    b.transfer("transferring");
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(!b.state().to_string().contains("horse"));
+    a.confirm();
+    a.transfer("completed");
+    let got = b.transfer("completed");
+    assert_eq!(got["text"]["preview"], secret);
+    assert_eq!(got["text"]["cut"], false);
+    assert_eq!(b.text(&got["id"]).body, secret.as_bytes());
+    assert_eq!(b.state()["history"][0]["text"]["preview"], secret);
+
+    // Trusted now. A long one: the state shows its beginning, and the rest is there on request.
+    let long = "שורה ארוכה 0123456789\n".repeat(9000);
+    a.act(json!({ "action": "send", "peer_id": to, "text": long }));
+    let entry = wait("the long text", || {
+        b.state()["history"].as_array()?.iter().find(|h| h["text"]["cut"] == true).cloned()
+    });
+    assert_eq!(entry["text"]["chars"], long.chars().count());
+    assert!(entry["text"]["preview"].as_str().unwrap().chars().count() == 400);
+    assert_eq!(b.text(&entry["id"]).body, long.as_bytes());
+
+    // A file in between is saved in the history, and the texts around it aren't.
+    let file = a.write("plain.txt", b"plain");
+    a.act(json!({ "action": "send", "peer_id": to, "paths": [file] }));
+    wait("the file", || b.received().iter().any(|f| f.0 == "plain.txt" && f.1 == b"plain").then_some(()));
+    for beam in [&a, &b] {
+        let saved = wait("the saved history", || {
+            let s = std::fs::read_to_string(beam.dir.path().join("config/history.json")).ok()?;
+            s.contains("plain.txt").then_some(s)
+        });
+        assert!(!saved.contains("horse") && !saved.contains("ארוכה"), "{saved}");
+    }
+    assert_eq!(b.received().len(), 1);
+
+    // Off the screen and out of the list, it is gone for good.
+    b.act(json!({ "action": "dismiss", "id": got["id"] }));
+    assert_eq!(b.text(&got["id"]).status, 200, "still in the list");
+    b.act(json!({ "action": "clear_history" }));
+    assert_eq!(b.text(&got["id"]).status, 404);
+    assert!(!b.state().to_string().contains("horse"));
+}
+
+#[test]
+fn a_text_can_be_declined() {
+    let (a, b) = pair();
+    let to = a.sees("Bravo")["id"].clone();
+    a.act(json!({ "action": "send", "peer_id": to, "text": "hello" }));
+    b.act(json!({ "action": "answer_incoming", "id": b.prompt()["id"], "accept": false }));
+    a.transfer("declined");
+    assert!(b.state()["history"].as_array().unwrap().is_empty());
+}
+
+/// Beam 3.1 knows no texts, and gets a text file in place of one.
+#[test]
+fn an_older_beam_gets_a_text_as_a_file() {
+    let port = free_udp_port();
+    let a = Beam::start("Alpha", port);
+    let b = Beam::start_with("Bravo", port, &[("BEAM_NO_TEXT", "1")]);
+    let to = a.sees("Bravo")["id"].clone();
+    a.act(json!({ "action": "send", "peer_id": to, "text": "שלום\nעולם" }));
+    let ask = b.prompt();
+    assert_eq!(ask["files"][0]["name"], "Text.txt");
+    b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true }));
+    a.confirm();
+    assert_eq!(a.transfer("completed")["as_file"], true);
+    b.transfer("completed");
+    assert_eq!(b.received(), [("Text.txt".to_string(), "שלום\nעולם".as_bytes().to_vec())]);
+}
+
+/// The two listen on different ports, so neither hears the other's broadcasts: the same as
+/// a network that keeps devices apart.
+#[test]
+fn computers_that_cannot_see_each_other_meet_by_address() {
+    let (a, b) = (Beam::start("Alpha", free_udp_port()), Beam::start("Bravo", free_udp_port()));
+    let add = |address: &str| a.act(json!({ "action": "add_address", "address": address }));
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(a.state()["peers"].as_array().unwrap().is_empty());
+    assert_eq!(add("not an address")["error"], "bad_address");
+    assert_eq!(add("127.0.0.1")["error"], "own_address");
+    let there = format!("127.0.0.1:{}", b.discovery);
+    a.act(json!({ "action": "set_settings", "mode": "Off" }));
+    assert_eq!(add(&there)["error"], "address_while_off");
+    a.act(json!({ "action": "set_settings", "mode": "Everyone" }));
+
+    assert_eq!(add(&there)["message"], b.state()["me"]["id"].as_str().map(|i| format!("lan:{i}")).unwrap());
+    assert_eq!(a.state()["me"]["addresses"], json!([{ "address": there, "name": "Bravo" }]));
+    // Only one side had to type anything, and both can send.
+    let to = b.sees("Alpha")["id"].clone();
+    b.act(json!({ "action": "send", "peer_id": to, "text": "from the other side" }));
+    let ask = a.prompt();
+    assert_eq!(ask["trusted"], false, "an address gives no trust");
+    a.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true }));
+    b.confirm();
+    assert_eq!(a.transfer("completed")["text"]["preview"], "from the other side");
+
+    // They stay in touch, and find each other again after a restart.
+    std::thread::sleep(Duration::from_secs(12));
+    a.sees("Bravo");
+    let (dir, port) = (tempfile::tempdir().unwrap(), a.discovery);
+    std::fs::create_dir_all(dir.path().join("config")).unwrap();
+    std::fs::copy(a.dir.path().join("config/config.json"), dir.path().join("config/config.json")).unwrap();
+    drop(a);
+    let a = Beam::start_in(dir, port);
+    a.sees("Bravo");
+    assert_eq!(a.act(json!({ "action": "remove_address", "address": "127.0.0.1:1" }))["error"], "address_gone");
+    assert_eq!(a.act(json!({ "action": "remove_address", "address": format!(" {there}/ ") }))["ok"], true);
+    wait("Bravo to leave", || a.state()["peers"].as_array()?.is_empty().then_some(()));
+    assert_eq!(a.state()["me"]["addresses"], json!([]));
+}
+
+#[test]
+fn an_address_where_nobody_answers_is_not_kept() {
+    let a = Beam::start("Alpha", free_udp_port());
+    let nobody = format!("127.0.0.1:{}", free_udp_port());
+    assert_eq!(a.act(json!({ "action": "add_address", "address": nobody }))["error"], "no_answer");
+    assert_eq!(a.state()["me"]["addresses"], json!([]));
+}
+
+#[test]
+fn the_terminal_sends_and_prints() {
+    let (a, b) = pair();
+    a.sees("Bravo");
+    b.sees("Alpha");
+    // The first time, the digits are compared as always. Here the answer comes from the window.
+    let sending = a.terminal(&["send", "--to", "brav", "-"], "שלום מהטרמינל\n");
+    let ask = b.prompt();
+    b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true, "trust_sender": true }));
+    // A person needs longer than this to compare.
+    std::thread::sleep(Duration::from_millis(600));
+    a.confirm();
+    let (ok, out, err) = printed(sending);
+    assert!(ok && out == "Sent to Bravo.\n", "{out}{err}");
+    let code = ask["code"].as_str().unwrap();
+    assert!(err.contains(&format!("{} {}", &code[..3], &code[3..])), "{err}");
+    assert_eq!(printed(b.terminal(&["last"], "")).1, "שלום מהטרמינל");
+    assert_eq!(printed(a.terminal(&["devices"], "")).1, "Bravo\n");
+
+    let f = a.write("report.txt", b"report");
+    assert!(printed(a.terminal(&["send", &f], "")).0, "one device nearby, so no name is needed");
+    assert_eq!(b.received(), [("report.txt".to_string(), b"report".to_vec())]);
+    assert!(printed(a.terminal(&["send", "--to", "Bravo", "https://example.com/x"], "")).0);
+    assert_eq!(b.state()["history"][0]["urls"][0], "https://example.com/x");
+
+    let (ok, _, err) = printed(a.terminal(&["last"], ""));
+    assert!(!ok && err.contains("No text has arrived"), "{err}");
+    let (ok, _, err) = printed(a.terminal(&["send", "--to", "Nobody", "--text", "x"], ""));
+    assert!(!ok && err.contains("Nearby: Bravo."), "{err}");
+    b.act(json!({ "action": "set_settings", "auto_accept": "ask" }));
+    let sending = a.terminal(&["send", "--to", "Bravo", "--text", "no thanks"], "");
+    b.act(json!({ "action": "answer_incoming", "id": b.prompt()["id"], "accept": false }));
+    let (ok, _, err) = printed(sending);
+    assert!(!ok && err.contains("Bravo declined."), "{err}");
+}
+
+/// With Beam closed, a command starts it for as long as it takes, and closes it again.
+#[test]
+fn the_terminal_works_with_beam_closed() {
+    let port = free_udp_port();
+    let b = Beam::start("Bravo", port);
+    b.act(json!({ "action": "set_settings", "auto_accept": "always" }));
+    let dir = Beam::folder("Alpha");
+    let me = b.state()["me"]["id"].as_str().unwrap().to_string();
+    let known = json!({ "device_name": "Alpha", "confirmed": { format!("lan:{me}"): "Bravo" } });
+    std::fs::write(dir.path().join("config/config.json"), known.to_string()).unwrap();
+    let (ok, out, err) = printed(terminal(dir.path(), port, &["send", "--to", "Bravo", "--text", "hi"], ""));
+    assert!(ok && out == "Sent to Bravo.\n", "{out}{err}");
+    assert_eq!(b.state()["history"][0]["text"]["preview"], "hi");
+    wait("the helper to close", || (!dir.path().join("config/session.json").exists()).then_some(()));
+    let (ok, _, err) = printed(terminal(dir.path(), port, &["last"], ""));
+    assert!(!ok && err.contains("not running"), "{err}");
+}
+
+/// Even from someone who may send without asking, texts can't fill the memory.
+#[test]
+fn many_texts_push_out_the_oldest() {
+    let (a, b) = pair();
+    b.act(json!({ "action": "set_settings", "auto_accept": "always" }));
+    let to = a.sees("Bravo")["id"].clone();
+    for i in 0..36 {
+        a.act(json!({ "action": "send", "peer_id": to, "text": format!("text {i}") }));
+        if i == 0 {
+            a.confirm();
+        }
+        wait("the text", || {
+            (b.state()["history"][0]["text"]["preview"] == format!("text {i}")).then_some(())
+        });
+    }
+    let s = b.state();
+    assert_eq!(s["history"].as_array().unwrap().len(), 30);
+    assert_eq!(s["transfers"].as_array().unwrap().iter().filter(|t| !t["text"].is_null()).count(), 5);
+}
+
+/// The first command starts Beam and ends early; the second one's file must still arrive whole.
+#[test]
+fn a_command_that_ends_leaves_the_others_alone() {
+    let port = free_udp_port();
+    let b = Beam::start("Bravo", port);
+    let dir = Beam::folder("Alpha");
+    let me = b.state()["me"]["id"].as_str().unwrap().to_string();
+    let known = json!({ "device_name": "Alpha", "confirmed": { format!("lan:{me}"): "Bravo" } });
+    std::fs::write(dir.path().join("config/config.json"), known.to_string()).unwrap();
+    let file = dir.path().join("big.bin");
+    std::fs::write(&file, vec![5u8; 3 << 20]).unwrap();
+    let first = terminal(dir.path(), port, &["devices"], "");
+    wait("the helper", || dir.path().join("config/session.json").exists().then_some(()));
+    let second = terminal(dir.path(), port, &["send", "--to", "Bravo", file.to_str().unwrap()], "");
+    assert_eq!(printed(first).1, "Bravo\n");
+    // Longer than an idle helper stays: someone is still thinking about the answer.
+    let ask = b.prompt();
+    std::thread::sleep(Duration::from_secs(5));
+    b.act(json!({ "action": "answer_incoming", "id": ask["id"], "accept": true }));
+    let (ok, out, err) = printed(second);
+    assert!(ok && out == "Sent to Bravo.\n", "{out}{err}");
+    assert_eq!(b.received()[0].1.len(), 3 << 20);
+    wait("the helper to close", || (!dir.path().join("config/session.json").exists()).then_some(()));
 }

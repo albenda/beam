@@ -65,6 +65,12 @@ ENGINE_BIN = _resolve_engine_bin()
 ICON_PNG = BEAM_ROOT / "assets/beam-256.png"
 ICON_NOTIF = str(BEAM_ROOT / "assets/beam-128.png")
 
+# "beam send --to Mac notes.txt" in a terminal is for the engine, and needs no window.
+# A file with one of these names is "./send".
+COMMANDS = ("send", "devices", "last", "add", "remove", "help", "--help", "-h")
+if len(sys.argv) > 1 and sys.argv[1] in COMMANDS:
+    os.execv(str(ENGINE_BIN), [str(ENGINE_BIN), *sys.argv[1:]])
+
 try:
     import gi
     gi.require_version("Gtk", "3.0")
@@ -155,6 +161,13 @@ class DesktopNotifier:
         sender = entry.get("peer_name", "AirDrop")
         summary_txt = entry.get("summary", "קובץ" if he else "File")
         title = f"התקבל ב־Beam מ־{sender}" if he else f"Received from {sender}"
+        if entry.get("text"):
+            # Only the window can copy, and a notification is no place for what may be a password.
+            nid = self._notify(title, "הטקסט מחכה ב־Beam" if he else "The text is waiting in Beam",
+                               ["default", "הצג" if he else "Show"], urgency=1)
+            if nid:
+                self.notif_to_offer[nid] = ("text", entry)
+            return
         body = (
             f"{GLib.markup_escape_text(summary_txt)} נשמר בתיקיית ההורדות"
             if he
@@ -193,6 +206,8 @@ class DesktopNotifier:
                 self.post_action({"action": "reveal_path", "path": paths[0]})
             else:
                 GLib.idle_add(self.present_cb)
+        elif kind == "text":
+            GLib.idle_add(self.present_cb)
 
 
 class BeamApplication(Gtk.Application):
@@ -475,6 +490,12 @@ class BeamApplication(Gtk.Application):
                 return False
             except Exception:
                 pass
+
+        # Words open in the text sheet, where the person sees them before they go anywhere.
+        text = cb.wait_for_text()
+        if text and self.webview:
+            js = f"window.beamReceiveNativeText && window.beamReceiveNativeText({json.dumps(text)});"
+            self.webview.evaluate_javascript(js, -1, None, None, None, None, None)
         return False
 
     def _on_destroy(self, *_args):
